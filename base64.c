@@ -47,8 +47,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  * - returns encoded/decoded length instead of pointer.
  */
 
-#include "base64.h"
 #include <stddef.h>
+#include "base64.h"
 
 static const unsigned char base64_table[65] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -57,20 +57,26 @@ static const unsigned char base64_table[65] =
  * print this table and pre-generate it instead.
  */
 static const unsigned char dtable[256] = {
-    128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 62,  128, 128, 128, 63,  52,  53,  54,  55,  56,  57,  58,  59,  60,
-    61,  128, 128, 128, 0,   128, 128, 128, 0,   1,   2,   3,   4,   5,   6,   7,   8,   9,   10,
-    11,  12,  13,  14,  15,  16,  17,  18,  19,  20,  21,  22,  23,  24,  25,  128, 128, 128, 128,
-    128, 128, 26,  27,  28,  29,  30,  31,  32,  33,  34,  35,  36,  37,  38,  39,  40,  41,  42,
-    43,  44,  45,  46,  47,  48,  49,  50,  51,  128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
-    128, 128, 128, 128, 128, 128, 128, 128, 128};
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+62, 128, 128, 128, 63, 52, 53, 54, 55, 56, 57, 58, 59, 60,
+61, 128, 128, 128, 0, 128, 128, 128, 0, 1, 2, 3, 4, 5,
+6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+20, 21, 22, 23, 24, 25, 128, 128, 128, 128, 128, 128, 26, 27,
+28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+128, 128, 128
+};
 
 /**
  * base64_encode - Base64 encode
@@ -84,15 +90,16 @@ static const unsigned char dtable[256] = {
  * Output buffer is nul terminated to make it easier to use as a C string.
  * The nul terminator is * not included in the return length.
  */
-size_t base64_encode(const unsigned char *src, size_t len, unsigned char *out, size_t out_len)
+size_t base64_encode(const unsigned char *src, size_t len,
+                  unsigned char *out, size_t out_len)
 {
     unsigned char *pos;
     const unsigned char *end, *in;
     size_t olen;
 
     olen = len * 4 / 3 + 4; /* 3-byte blocks to 4-byte */
-    olen += olen / 72;      /* line feeds */
-    olen++;                 /* nul termination */
+    olen += olen / 72; /* line feeds */
+    olen++; /* nul termination */
     if (olen < len) {
         return 0; /* integer overflow */
     }
@@ -120,7 +127,8 @@ size_t base64_encode(const unsigned char *src, size_t len, unsigned char *out, s
             *pos++ = base64_table[(in[0] & 0x03) << 4];
             *pos++ = '=';
         } else {
-            *pos++ = base64_table[((in[0] & 0x03) << 4) | (in[1] >> 4)];
+            *pos++ = base64_table[((in[0] & 0x03) << 4) |
+                          (in[1] >> 4)];
             *pos++ = base64_table[(in[1] & 0x0f) << 2];
         }
         *pos++ = '=';
@@ -130,6 +138,7 @@ size_t base64_encode(const unsigned char *src, size_t len, unsigned char *out, s
     return pos - out;
 }
 
+
 /**
  * base64_decode - Base64 decode
  * @src: Data to be decoded
@@ -138,7 +147,8 @@ size_t base64_encode(const unsigned char *src, size_t len, unsigned char *out, s
  * @out_len: Length of output buffer
  * Returns: Length of encoded data, or 0 on failure
  */
-size_t base64_decode(const unsigned char *src, size_t len, unsigned char *out, size_t out_len)
+size_t base64_decode(const unsigned char *src, size_t len,
+                  unsigned char *out, size_t out_len)
 {
     unsigned char *pos, block[4], tmp;
     size_t i, count, olen;

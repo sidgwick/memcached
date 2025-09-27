@@ -2,16 +2,14 @@
 
 #include "proxy.h"
 
-int mcplib_response_elapsed(lua_State *L)
-{
+int mcplib_response_elapsed(lua_State *L) {
     mcp_resp_t *r = luaL_checkudata(L, -1, "mcp.response");
     lua_pushinteger(L, r->elapsed);
     return 1;
 }
 
 // resp:ok()
-int mcplib_response_ok(lua_State *L)
-{
+int mcplib_response_ok(lua_State *L) {
     mcp_resp_t *r = luaL_checkudata(L, -1, "mcp.response");
 
     if (r->status == MCMC_OK) {
@@ -23,8 +21,7 @@ int mcplib_response_ok(lua_State *L)
     return 1;
 }
 
-int mcplib_response_hit(lua_State *L)
-{
+int mcplib_response_hit(lua_State *L) {
     mcp_resp_t *r = luaL_checkudata(L, -1, "mcp.response");
 
     if (r->status == MCMC_OK && r->resp.code != MCMC_CODE_END) {
@@ -39,14 +36,13 @@ int mcplib_response_hit(lua_State *L)
 // Caller needs to discern if a vlen is 0 because of a failed response or an
 // OK response that was actually zero. So we always return an integer value
 // here.
-int mcplib_response_vlen(lua_State *L)
-{
+int mcplib_response_vlen(lua_State *L) {
     mcp_resp_t *r = luaL_checkudata(L, -1, "mcp.response");
 
     // We do remove the "\r\n" from the value length, so if you're actually
     // processing the value nothing breaks.
     if (r->resp.vlen >= 2) {
-        lua_pushinteger(L, r->resp.vlen - 2);
+        lua_pushinteger(L, r->resp.vlen-2);
     } else {
         lua_pushinteger(L, 0);
     }
@@ -55,8 +51,7 @@ int mcplib_response_vlen(lua_State *L)
 }
 
 // Refer to MCMC_CODE_* defines.
-int mcplib_response_code(lua_State *L)
-{
+int mcplib_response_code(lua_State *L) {
     mcp_resp_t *r = luaL_checkudata(L, -1, "mcp.response");
 
     lua_pushinteger(L, r->resp.code);
@@ -65,8 +60,7 @@ int mcplib_response_code(lua_State *L)
 }
 
 // Get the unparsed response line for handling in lua.
-int mcplib_response_line(lua_State *L)
-{
+int mcplib_response_line(lua_State *L) {
     mcp_resp_t *r = luaL_checkudata(L, -1, "mcp.response");
 
     if (r->resp.rline != NULL) {
@@ -78,8 +72,7 @@ int mcplib_response_line(lua_State *L)
     return 1;
 }
 
-int mcplib_response_flag_blank(lua_State *L)
-{
+int mcplib_response_flag_blank(lua_State *L) {
     mcp_resp_t *r = luaL_checkudata(L, 1, "mcp.response");
     mcmc_resp_t reresp;
     size_t len = 0;
@@ -99,7 +92,7 @@ int mcplib_response_flag_blank(lua_State *L)
     if (reresp.type == MCMC_RESP_META) {
         // r->resp.rline is the start of the meta line... rlen is the length.
         // we cast away the const and do evil here.
-        char *pos = (char *)reresp.rline;
+        char *pos = (char *) reresp.rline;
         size_t rlen = reresp.rlen;
 
         char *end = pos + rlen;
@@ -108,7 +101,7 @@ int mcplib_response_flag_blank(lua_State *L)
         while (pos != end) {
             // either flag is at the start of the line or it has a space
             // immediately before it.
-            if (*pos == flag && (pos == reresp.rline || *(pos - 1) == ' ')) {
+            if (*pos == flag && (pos == reresp.rline || *(pos-1) == ' ')) {
                 while (pos != end && !isspace(*pos)) {
                     *pos = ' ';
                     pos++;
@@ -126,8 +119,7 @@ int mcplib_response_flag_blank(lua_State *L)
     return 1;
 }
 
-void mcp_response_cleanup(LIBEVENT_THREAD *t, mcp_resp_t *r)
-{
+void mcp_response_cleanup(LIBEVENT_THREAD *t, mcp_resp_t *r) {
     // On error/similar we might be holding the read buffer.
     // If the buf is handed off to mc_resp for return, this pointer is NULL
     if (r->buf != NULL) {
@@ -153,8 +145,7 @@ void mcp_response_cleanup(LIBEVENT_THREAD *t, mcp_resp_t *r)
     }
 }
 
-int mcplib_response_gc(lua_State *L)
-{
+int mcplib_response_gc(lua_State *L) {
     LIBEVENT_THREAD *t = PROXY_GET_THR(L);
     mcp_resp_t *r = luaL_checkudata(L, -1, "mcp.response");
     mcp_response_cleanup(t, r);
@@ -165,11 +156,12 @@ int mcplib_response_gc(lua_State *L)
 // Note that this can be called multiple times for a single object, as opposed
 // to _gc. The cleanup routine is armored against repeat accesses by NULL'ing
 // th efields it checks.
-int mcplib_response_close(lua_State *L)
-{
+int mcplib_response_close(lua_State *L) {
     LIBEVENT_THREAD *t = PROXY_GET_THR(L);
     mcp_resp_t *r = luaL_checkudata(L, 1, "mcp.response");
     mcp_response_cleanup(t, r);
 
     return 0;
 }
+
+

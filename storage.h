@@ -3,9 +3,9 @@
 
 void storage_delete(void *e, item *it);
 #ifdef EXTSTORE
-#define STORAGE_delete(e, it)                                                                      \
-    do {                                                                                           \
-        storage_delete(e, it);                                                                     \
+#define STORAGE_delete(e, it) \
+    do { \
+        storage_delete(e, it); \
     } while (0)
 #else
 #define STORAGE_delete(...)

@@ -1,8 +1,8 @@
 /* -*- Mode: C; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
 #ifndef CACHE_H
 #define CACHE_H
-#include "queue.h"
 #include <pthread.h>
+#include "queue.h"
 
 #ifndef NDEBUG
 /* may be used for debug purposes */
@@ -56,7 +56,7 @@ typedef struct {
  *                   to the os.
  * @return a handle to an object cache if successful, NULL otherwise.
  */
-cache_t *cache_create(const char *name, size_t bufsize, size_t align);
+cache_t* cache_create(const char* name, size_t bufsize, size_t align);
 
 /**
  * Destroy an object cache.
@@ -67,7 +67,7 @@ cache_t *cache_create(const char *name, size_t bufsize, size_t align);
  *
  * @param handle the handle to the object cache to destroy.
  */
-void cache_destroy(cache_t *handle);
+void cache_destroy(cache_t* handle);
 /**
  * Allocate an object from the cache.
  *
@@ -75,8 +75,8 @@ void cache_destroy(cache_t *handle);
  * @return a pointer to an initialized object from the cache, or NULL if
  *         the allocation cannot be satisfied.
  */
-void *cache_alloc(cache_t *handle);
-void *do_cache_alloc(cache_t *handle);
+void* cache_alloc(cache_t* handle);
+void* do_cache_alloc(cache_t* handle);
 /**
  * Return an object back to the cache.
  *
@@ -86,14 +86,14 @@ void *do_cache_alloc(cache_t *handle);
  * @param handle handle to the object cache to return the object to
  * @param ptr pointer to the object to return.
  */
-void cache_free(cache_t *handle, void *ptr);
-void do_cache_free(cache_t *handle, void *ptr);
+void cache_free(cache_t* handle, void* ptr);
+void do_cache_free(cache_t* handle, void* ptr);
 /**
  * Set or adjust a limit for the number of objects to malloc
  *
  * @param handle handle to the object cache to adjust
  * @param limit the number of objects to cache before returning NULL
  */
-void cache_set_limit(cache_t *handle, int limit);
+void cache_set_limit(cache_t* handle, int limit);
 
 #endif

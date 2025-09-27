@@ -7,8 +7,7 @@ typedef struct {
     unsigned int buckets;
 } mcplib_jump_hash_t;
 
-static uint32_t mcplib_dist_jump_hash_get_server(uint64_t hash, void *ctx)
-{
+static uint32_t mcplib_dist_jump_hash_get_server(uint64_t hash, void *ctx) {
     mcplib_jump_hash_t *jh = ctx;
 
     int64_t b = -1, j = 0;
@@ -21,8 +20,7 @@ static uint32_t mcplib_dist_jump_hash_get_server(uint64_t hash, void *ctx)
 }
 
 // stack = [pool, option]
-static int mcplib_dist_jump_hash_new(lua_State *L)
-{
+static int mcplib_dist_jump_hash_new(lua_State *L) {
     luaL_checktype(L, 1, LUA_TTABLE);
     lua_Unsigned buckets = lua_rawlen(L, 1);
 
@@ -41,8 +39,7 @@ static int mcplib_dist_jump_hash_new(lua_State *L)
     return 2;
 }
 
-int mcplib_open_dist_jump_hash(lua_State *L)
-{
+int mcplib_open_dist_jump_hash(lua_State *L) {
     const struct luaL_Reg jump_f[] = {
         {"new", mcplib_dist_jump_hash_new},
         {NULL, NULL},

@@ -5,8 +5,8 @@
  */
 
 /* -*- Mode: C; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
-#include "slab_automove.h"
 #include "memcached.h"
+#include "slab_automove.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -31,8 +31,7 @@ typedef struct {
     slab_stats_automove sam_after[MAX_NUMBER_OF_SLAB_CLASSES];
 } slab_automove;
 
-void *slab_automove_init(struct settings *settings)
-{
+void *slab_automove_init(struct settings *settings) {
     uint32_t window_size = settings->slab_automove_window;
     double max_age_ratio = settings->slab_automove_ratio;
     slab_automove *a = calloc(1, sizeof(slab_automove));
@@ -53,15 +52,13 @@ void *slab_automove_init(struct settings *settings)
     return (void *)a;
 }
 
-void slab_automove_free(void *arg)
-{
+void slab_automove_free(void *arg) {
     slab_automove *a = (slab_automove *)arg;
     free(a->window_data);
     free(a);
 }
 
-static void window_sum(struct window_data *wd, struct window_data *w, uint32_t size)
-{
+static void window_sum(struct window_data *wd, struct window_data *w, uint32_t size) {
     int x;
     for (x = 0; x < size; x++) {
         struct window_data *d = &wd[x];
@@ -74,8 +71,7 @@ static void window_sum(struct window_data *wd, struct window_data *w, uint32_t s
 
 // TODO: if oldest is dirty, find next oldest.
 // still need to base ratio off of absolute age
-void slab_automove_run(void *arg, int *src, int *dst)
-{
+void slab_automove_run(void *arg, int *src, int *dst) {
     slab_automove *a = (slab_automove *)arg;
     int n;
     struct window_data w_sum;
@@ -108,7 +104,7 @@ void slab_automove_run(void *arg, int *src, int *dst)
         uint64_t evicted_delta = a->iam_after[n].evicted - a->iam_before[n].evicted;
         if (evicted_delta > 0) {
             // FIXME: the python script is using floats. we have ints.
-            wd->evicted_ratio = (float)evicted_delta / evicted_total;
+            wd->evicted_ratio = (float) evicted_delta / evicted_total;
             wd->evicted_seen = 1;
             wd->dirty = 1;
         }
@@ -149,16 +145,18 @@ void slab_automove_run(void *arg, int *src, int *dst)
         // grab evicted count from window
         // if > half the window and youngest, mark as youngest
         // or, if more than 25% of total evictions in the window.
-        if (age < youngest_age && (w_sum.evicted_seen > a->window_size / 2 ||
-                                   w_sum.evicted_ratio / a->window_size > 0.25)) {
+        if (age < youngest_age && (w_sum.evicted_seen > a->window_size / 2
+                    || w_sum.evicted_ratio / a->window_size > 0.25)) {
             youngest = n;
             youngest_age = age;
             youngest_evicting = wd->evicted_seen ? true : false;
         }
     }
 
-    memcpy(a->iam_before, a->iam_after, sizeof(item_stats_automove) * MAX_NUMBER_OF_SLAB_CLASSES);
-    memcpy(a->sam_before, a->sam_after, sizeof(slab_stats_automove) * MAX_NUMBER_OF_SLAB_CLASSES);
+    memcpy(a->iam_before, a->iam_after,
+            sizeof(item_stats_automove) * MAX_NUMBER_OF_SLAB_CLASSES);
+    memcpy(a->sam_before, a->sam_after,
+            sizeof(slab_stats_automove) * MAX_NUMBER_OF_SLAB_CLASSES);
     // if we have a youngest and oldest, and oldest is outside the ratio,
     // also, only make decisions if window has filled once.
     if (youngest != -1 && oldest != -1 && a->window_cur > a->window_size) {

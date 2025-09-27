@@ -6,8 +6,8 @@
 struct mcp_ratelim_tbf {
     uint32_t bucket;
     uint32_t limit;
-    uint32_t fill_rate;  // tokens to add per tick rate
-    uint32_t tick_rate;  // in milliseconds
+    uint32_t fill_rate; // tokens to add per tick rate
+    uint32_t tick_rate; // in milliseconds
     int64_t last_update; // time in milliseconds
 };
 
@@ -19,8 +19,7 @@ struct mcp_ratelim_global_tbf {
 #define TIMEVAL_TO_MILLIS(n) (n.tv_usec / 1000 + n.tv_sec * (uint64_t)1000)
 
 // global config VM object GC
-int mcplib_ratelim_global_tbf_gc(lua_State *L)
-{
+int mcplib_ratelim_global_tbf_gc(lua_State *L) {
     struct mcp_ratelim_global_tbf *lim = luaL_checkudata(L, 1, "mcp.ratelim_global_tbf");
     assert(lim->g.refcount == 0);
     mcp_gobj_finalize(&lim->g);
@@ -30,8 +29,7 @@ int mcplib_ratelim_global_tbf_gc(lua_State *L)
 }
 
 // worker thread proxy object GC
-int mcplib_ratelim_proxy_tbf_gc(lua_State *L)
-{
+int mcplib_ratelim_proxy_tbf_gc(lua_State *L) {
     struct mcp_ratelim_global_tbf **lim_p = luaL_checkudata(L, 1, "mcp.ratelim_proxy_tbf");
     struct mcp_ratelim_global_tbf *lim = *lim_p;
     proxy_ctx_t *ctx = PROXY_GET_THR_CTX(L);
@@ -40,27 +38,24 @@ int mcplib_ratelim_proxy_tbf_gc(lua_State *L)
     return 0;
 }
 
-int mcp_ratelim_proxy_tbf(lua_State *from, lua_State *to)
-{
+int mcp_ratelim_proxy_tbf(lua_State *from, lua_State *to) {
     // from, -3 should have the userdata.
     struct mcp_ratelim_global_tbf *lim = luaL_checkudata(from, -3, "mcp.ratelim_global_tbf");
-    struct mcp_ratelim_global_tbf **lim_p =
-        lua_newuserdatauv(to, sizeof(struct mcp_ratelim_global_tbf *), 0);
+    struct mcp_ratelim_global_tbf **lim_p = lua_newuserdatauv(to, sizeof(struct mcp_ratelim_global_tbf *), 0);
     luaL_setmetatable(to, "mcp.ratelim_proxy_tbf");
 
     *lim_p = lim;
-    lua_pushvalue(from, -3);     // copy ratelim obj to ref below
+    lua_pushvalue(from, -3); // copy ratelim obj to ref below
     mcp_gobj_ref(from, &lim->g); // pops obj copy
 
     return 0;
 }
 
-static lua_Integer _tbf_check(lua_State *L, char *key)
-{
+static lua_Integer _tbf_check(lua_State *L, char *key) {
     lua_Integer n = 0;
     if (lua_getfield(L, 1, key) != LUA_TNIL) {
         n = lua_tointeger(L, -1);
-        if (n < 0 || n > UINT_MAX - 1) {
+        if (n < 0 || n > UINT_MAX-1) {
             proxy_lua_error(L, "mcp.ratelim_tbf: arguments must be unsigned 32 bit integer");
         }
     }
@@ -68,8 +63,7 @@ static lua_Integer _tbf_check(lua_State *L, char *key)
     return n;
 }
 
-static void _setup_tbf(lua_State *L, struct mcp_ratelim_tbf *lim)
-{
+static void _setup_tbf(lua_State *L, struct mcp_ratelim_tbf *lim) {
     struct timeval now;
     luaL_checktype(L, 1, LUA_TTABLE);
     lim->limit = _tbf_check(L, "limit");
@@ -82,8 +76,7 @@ static void _setup_tbf(lua_State *L, struct mcp_ratelim_tbf *lim)
     lim->last_update = TIMEVAL_TO_MILLIS(now);
 }
 
-int mcplib_ratelim_tbf(lua_State *L)
-{
+int mcplib_ratelim_tbf(lua_State *L) {
     struct mcp_ratelim_tbf *lim = lua_newuserdatauv(L, sizeof(*lim), 0);
     memset(lim, 0, sizeof(*lim));
     luaL_setmetatable(L, "mcp.ratelim_tbf");
@@ -92,8 +85,7 @@ int mcplib_ratelim_tbf(lua_State *L)
     return 1;
 }
 
-int mcplib_ratelim_global_tbf(lua_State *L)
-{
+int mcplib_ratelim_global_tbf(lua_State *L) {
     struct mcp_ratelim_global_tbf *lim = lua_newuserdatauv(L, sizeof(*lim), 0);
     memset(lim, 0, sizeof(*lim));
     // TODO: during next refactor, add "globalobj init" phase, which probably
@@ -105,8 +97,7 @@ int mcplib_ratelim_global_tbf(lua_State *L)
     return 1;
 }
 
-static int _update_tbf(struct mcp_ratelim_tbf *lim, int take, uint64_t now)
-{
+static int _update_tbf(struct mcp_ratelim_tbf *lim, int take, uint64_t now) {
     uint64_t delta = 0;
     delta = now - lim->last_update;
 
@@ -130,8 +121,7 @@ static int _update_tbf(struct mcp_ratelim_tbf *lim, int take, uint64_t now)
     }
 }
 
-int mcplib_ratelim_tbf_call(lua_State *L)
-{
+int mcplib_ratelim_tbf_call(lua_State *L) {
     struct mcp_ratelim_tbf *lim = luaL_checkudata(L, 1, "mcp.ratelim_tbf");
     luaL_checktype(L, 2, LUA_TNUMBER);
     int take = lua_tointeger(L, 2);
@@ -155,8 +145,7 @@ int mcplib_ratelim_tbf_call(lua_State *L)
 // - else atomically swap the update time with the new time
 //   - compare and update the oldtime to newtime
 // - not sure how much perf this buys you. would have to test.
-int mcplib_ratelim_proxy_tbf_call(lua_State *L)
-{
+int mcplib_ratelim_proxy_tbf_call(lua_State *L) {
     struct mcp_ratelim_global_tbf **lim_p = luaL_checkudata(L, 1, "mcp.ratelim_proxy_tbf");
     // line was kinda long / hard to read.
     struct mcp_ratelim_global_tbf *lim = *lim_p;

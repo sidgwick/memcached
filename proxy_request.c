@@ -2,13 +2,12 @@
 
 #include "proxy.h"
 
-#define PARSER_MAXLEN USHRT_MAX - 1
+#define PARSER_MAXLEN USHRT_MAX-1
 
 // Find the starting offsets of each token; ignoring length.
 // This creates a fast small (<= cacheline) index into the request,
 // where we later scan or directly feed data into API's.
-static int _process_tokenize(mcp_parser_t *pr, const size_t max)
-{
+static int _process_tokenize(mcp_parser_t *pr, const size_t max) {
     const char *s = pr->request;
     int len = pr->endlen;
 
@@ -23,35 +22,35 @@ static int _process_tokenize(mcp_parser_t *pr, const size_t max)
     int state = 0;
     while (s != end) {
         switch (state) {
-        case 0:
-            // scanning for first non-space to find a token.
-            if (*s != ' ') {
-                pr->tokens[curtoken] = s - pr->request;
-                if (++curtoken == max) {
-                    s++;
-                    state = 2;
-                    break;
+            case 0:
+                // scanning for first non-space to find a token.
+                if (*s != ' ') {
+                    pr->tokens[curtoken] = s - pr->request;
+                    if (++curtoken == max) {
+                        s++;
+                        state = 2;
+                        break;
+                    }
+                    state = 1;
                 }
-                state = 1;
-            }
-            s++;
-            break;
-        case 1:
-            // advance over a token
-            if (*s != ' ') {
                 s++;
-            } else {
-                state = 0;
-            }
-            break;
-        case 2:
-            // hit max tokens before end of the line.
-            // keep advancing so we can place endcap token.
-            if (*s == ' ') {
-                goto endloop;
-            }
-            s++;
-            break;
+                break;
+            case 1:
+                // advance over a token
+                if (*s != ' ') {
+                    s++;
+                } else {
+                    state = 0;
+                }
+                break;
+            case 2:
+                // hit max tokens before end of the line.
+                // keep advancing so we can place endcap token.
+                if (*s == ' ') {
+                    goto endloop;
+                }
+                s++;
+                break;
         }
     }
 endloop:
@@ -65,24 +64,22 @@ endloop:
     return 0;
 }
 
-static int _process_token_len(mcp_parser_t *pr, size_t token)
-{
+static int _process_token_len(mcp_parser_t *pr, size_t token) {
     const char *s = pr->request + pr->tokens[token];
-    const char *e = pr->request + pr->tokens[token + 1];
+    const char *e = pr->request + pr->tokens[token+1];
     // start of next token is after any space delimiters, so back those out.
-    while (*(e - 1) == ' ') {
+    while (*(e-1) == ' ') {
         e--;
     }
     return e - s;
 }
 
-static int _process_request_key(mcp_parser_t *pr)
-{
+static int _process_request_key(mcp_parser_t *pr) {
     pr->klen = _process_token_len(pr, pr->keytoken);
     // advance the parser in case of multikey.
     pr->parsed = pr->tokens[pr->keytoken] + pr->klen + 1;
 
-    if (pr->request[pr->parsed - 1] == ' ') {
+    if (pr->request[pr->parsed-1] == ' ') {
         P_DEBUG("%s: request_key found extra space\n", __func__);
         pr->has_space = true;
     } else {
@@ -94,8 +91,7 @@ static int _process_request_key(mcp_parser_t *pr)
 // Just for ascii multiget: search for next "key" beyond where we stopped
 // tokenizing before.
 // Returns the offset for the next key.
-size_t _process_request_next_key(mcp_parser_t *pr)
-{
+size_t _process_request_next_key(mcp_parser_t *pr) {
     const char *cur = pr->request + pr->parsed;
     int remain = pr->endlen - pr->parsed;
 
@@ -124,8 +120,7 @@ size_t _process_request_next_key(mcp_parser_t *pr)
 
 // for fast testing of existence of meta flags.
 // meta has all flags as final tokens
-static int _process_request_metaflags(mcp_parser_t *pr, int token)
-{
+static int _process_request_metaflags(mcp_parser_t *pr, int token) {
     if (pr->ntokens <= token) {
         pr->t.meta.flags = 0; // no flags found.
         return 0;
@@ -138,25 +133,25 @@ static int _process_request_metaflags(mcp_parser_t *pr, int token)
     int state = 0;
     while (cur != end) {
         switch (state) {
-        case 0:
-            if (*cur == ' ') {
-                cur++;
-            } else {
-                if (*cur < 65 || *cur > 122) {
-                    return -1;
+            case 0:
+                if (*cur == ' ') {
+                    cur++;
+                } else {
+                    if (*cur < 65 || *cur > 122) {
+                        return -1;
+                    }
+                    P_DEBUG("%s: setting meta flag: %d\n", __func__, *cur - 65);
+                    pr->t.meta.flags |= (uint64_t)1 << (*cur - 65);
+                    state = 1;
                 }
-                P_DEBUG("%s: setting meta flag: %d\n", __func__, *cur - 65);
-                pr->t.meta.flags |= (uint64_t)1 << (*cur - 65);
-                state = 1;
-            }
-            break;
-        case 1:
-            if (*cur != ' ') {
-                cur++;
-            } else {
-                state = 0;
-            }
-            break;
+                break;
+            case 1:
+                if (*cur != ' ') {
+                    cur++;
+                } else {
+                    state = 0;
+                }
+                break;
         }
     }
 
@@ -171,8 +166,7 @@ static int _process_request_metaflags(mcp_parser_t *pr, int token)
 }
 
 // All meta commands are of form: "cm key f l a g S100"
-static int _process_request_meta(mcp_parser_t *pr)
-{
+static int _process_request_meta(mcp_parser_t *pr) {
     _process_tokenize(pr, PARSER_MAX_TOKENS);
     if (pr->ntokens < 2) {
         P_DEBUG("%s: not enough tokens for meta command: %d\n", __func__, pr->ntokens);
@@ -186,8 +180,7 @@ static int _process_request_meta(mcp_parser_t *pr)
 }
 
 // ms <key> <datalen> <flags>*\r\n
-static int _process_request_mset(mcp_parser_t *pr)
-{
+static int _process_request_mset(mcp_parser_t *pr) {
     _process_tokenize(pr, PARSER_MAX_TOKENS);
     if (pr->ntokens < 3) {
         P_DEBUG("%s: not enough tokens for meta set command: %d\n", __func__, pr->ntokens);
@@ -206,7 +199,7 @@ static int _process_request_mset(mcp_parser_t *pr)
     }
 
     if (vlen < 0 || vlen > (INT_MAX - 2)) {
-        return -1;
+       return -1;
     }
     vlen += 2;
 
@@ -217,8 +210,7 @@ static int _process_request_mset(mcp_parser_t *pr)
 }
 
 // gat[s] <exptime> <key>*\r\n
-static int _process_request_gat(mcp_parser_t *pr)
-{
+static int _process_request_gat(mcp_parser_t *pr) {
     _process_tokenize(pr, 3);
     if (pr->ntokens < 3) {
         P_DEBUG("%s: not enough tokens for GAT: %d\n", __func__, pr->ntokens);
@@ -231,13 +223,12 @@ static int _process_request_gat(mcp_parser_t *pr)
 }
 
 #define NOREPLYSTR "noreply"
-#define NOREPLYLEN sizeof(NOREPLYSTR) - 1
+#define NOREPLYLEN sizeof(NOREPLYSTR)-1
 // given a tokenized parser for a normal ASCII command, checks for noreply
 // mode.
-static int _process_request_noreply(mcp_parser_t *pr)
-{
-    if (pr->tokens[pr->ntokens] - pr->tokens[pr->ntokens - 1] >= NOREPLYLEN &&
-        strncmp(NOREPLYSTR, pr->request + pr->tokens[pr->ntokens - 1], NOREPLYLEN) == 0) {
+static int _process_request_noreply(mcp_parser_t *pr) {
+    if (pr->tokens[pr->ntokens] - pr->tokens[pr->ntokens-1] >= NOREPLYLEN
+            && strncmp(NOREPLYSTR, pr->request + pr->tokens[pr->ntokens-1], NOREPLYLEN) == 0) {
         pr->noreply = true;
     }
     return 0;
@@ -246,8 +237,7 @@ static int _process_request_noreply(mcp_parser_t *pr)
 // we need t find the bytes supplied immediately so we can read the request
 // from the client properly.
 // set <key> <flags> <exptime> <bytes> [noreply]\r\n
-static int _process_request_storage(mcp_parser_t *pr, size_t max)
-{
+static int _process_request_storage(mcp_parser_t *pr, size_t max) {
     _process_tokenize(pr, max);
     if (pr->ntokens < 5) {
         P_DEBUG("%s: not enough tokens to storage command: %d\n", __func__, pr->ntokens);
@@ -266,7 +256,7 @@ static int _process_request_storage(mcp_parser_t *pr, size_t max)
     }
 
     if (vlen < 0 || vlen > (INT_MAX - 2)) {
-        return -1;
+       return -1;
     }
     vlen += 2;
 
@@ -276,8 +266,7 @@ static int _process_request_storage(mcp_parser_t *pr, size_t max)
 }
 
 // common request with key: <cmd> <key> <args>
-static int _process_request_simple(mcp_parser_t *pr, const int min, const int max)
-{
+static int _process_request_simple(mcp_parser_t *pr, const int min, const int max) {
     _process_tokenize(pr, max);
     if (pr->ntokens < min) {
         P_DEBUG("%s: not enough tokens for simple request: %d\n", __func__, pr->ntokens);
@@ -294,8 +283,7 @@ static int _process_request_simple(mcp_parser_t *pr, const int min, const int ma
 // careful zero'ing is required. revisit?
 // I think this mostly refers to recursive work (maybe just multiget?)
 // Is a parser object run throgh process_request() twice, ever?
-int process_request(mcp_parser_t *pr, const char *command, size_t cmdlen)
-{
+int process_request(mcp_parser_t *pr, const char *command, size_t cmdlen) {
     // we want to "parse in place" as much as possible, which allows us to
     // forward an unmodified request without having to rebuild it.
 
@@ -310,7 +298,7 @@ int process_request(mcp_parser_t *pr, const char *command, size_t cmdlen)
     // with a \r\n requirement but never did this and need backcompat.
     // In this case we _know_ \n is at cmdlen because we can't enter this
     // function otherwise.
-    if (cm[cmdlen - 2] == '\r') {
+    if (cm[cmdlen-2] == '\r') {
         pr->endlen = cmdlen - 2;
     } else {
         pr->endlen = cmdlen - 1;
@@ -334,122 +322,122 @@ int process_request(mcp_parser_t *pr, const char *command, size_t cmdlen)
     int ret = 0;
 
     switch (cl) {
-    case 0:
-    case 1:
-        // falls through with cmd as -1. should error.
-        break;
-    case 2:
-        if (cm[0] == 'm') {
-            type = CMD_TYPE_META;
-            switch (cm[1]) {
-            case 'g':
-                cmd = CMD_MG;
-                ret = _process_request_meta(pr);
-                break;
-            case 's':
-                cmd = CMD_MS;
-                ret = _process_request_mset(pr);
-                break;
-            case 'd':
-                cmd = CMD_MD;
-                ret = _process_request_meta(pr);
-                break;
-            case 'n':
-                // TODO: do we route/handle NOP's at all?
-                // they should simply reflect to the client.
-                cmd = CMD_MN;
-                break;
-            case 'a':
-                cmd = CMD_MA;
-                ret = _process_request_meta(pr);
-                break;
-            case 'e':
-                cmd = CMD_ME;
-                // TODO: not much special processing here; binary keys
-                ret = _process_request_meta(pr);
-                break;
+        case 0:
+        case 1:
+            // falls through with cmd as -1. should error.
+            break;
+        case 2:
+            if (cm[0] == 'm') {
+                type = CMD_TYPE_META;
+                switch (cm[1]) {
+                    case 'g':
+                        cmd = CMD_MG;
+                        ret = _process_request_meta(pr);
+                        break;
+                    case 's':
+                        cmd = CMD_MS;
+                        ret = _process_request_mset(pr);
+                        break;
+                    case 'd':
+                        cmd = CMD_MD;
+                        ret = _process_request_meta(pr);
+                        break;
+                    case 'n':
+                        // TODO: do we route/handle NOP's at all?
+                        // they should simply reflect to the client.
+                        cmd = CMD_MN;
+                        break;
+                    case 'a':
+                        cmd = CMD_MA;
+                        ret = _process_request_meta(pr);
+                        break;
+                    case 'e':
+                        cmd = CMD_ME;
+                        // TODO: not much special processing here; binary keys
+                        ret = _process_request_meta(pr);
+                        break;
+                }
             }
-        }
-        break;
-    case 3:
-        if (cm[0] == 'g') {
-            if (cm[1] == 'e' && cm[2] == 't') {
-                cmd = CMD_GET;
+            break;
+        case 3:
+            if (cm[0] == 'g') {
+                if (cm[1] == 'e' && cm[2] == 't') {
+                    cmd = CMD_GET;
+                    type = CMD_TYPE_GET;
+                    token_max = 2; // don't chew through multigets.
+                    ret = _process_request_simple(pr, 2, 2);
+                }
+                if (cm[1] == 'a' && cm[2] == 't') {
+                    type = CMD_TYPE_GET;
+                    cmd = CMD_GAT;
+                    token_max = 2; // don't chew through multigets.
+                    ret = _process_request_gat(pr);
+                }
+            } else if (cm[0] == 's' && cm[1] == 'e' && cm[2] == 't') {
+                cmd = CMD_SET;
+                ret = _process_request_storage(pr, token_max);
+            } else if (cm[0] == 'a' && cm[1] == 'd' && cm[2] == 'd') {
+                cmd = CMD_ADD;
+                ret = _process_request_storage(pr, token_max);
+            } else if (cm[0] == 'c' && cm[1] == 'a' && cm[2] == 's') {
+                cmd = CMD_CAS;
+                ret = _process_request_storage(pr, token_max);
+            }
+            break;
+        case 4:
+            if (strncmp(cm, "gets", 4) == 0) {
+                cmd = CMD_GETS;
                 type = CMD_TYPE_GET;
                 token_max = 2; // don't chew through multigets.
                 ret = _process_request_simple(pr, 2, 2);
-            }
-            if (cm[1] == 'a' && cm[2] == 't') {
+            } else if (strncmp(cm, "incr", 4) == 0) {
+                cmd = CMD_INCR;
+                ret = _process_request_simple(pr, 3, 4);
+            } else if (strncmp(cm, "decr", 4) == 0) {
+                cmd = CMD_DECR;
+                ret = _process_request_simple(pr, 3, 4);
+            } else if (strncmp(cm, "gats", 4) == 0) {
+                cmd = CMD_GATS;
                 type = CMD_TYPE_GET;
-                cmd = CMD_GAT;
-                token_max = 2; // don't chew through multigets.
                 ret = _process_request_gat(pr);
+            } else if (strncmp(cm, "quit", 4) == 0) {
+                cmd = CMD_QUIT;
             }
-        } else if (cm[0] == 's' && cm[1] == 'e' && cm[2] == 't') {
-            cmd = CMD_SET;
-            ret = _process_request_storage(pr, token_max);
-        } else if (cm[0] == 'a' && cm[1] == 'd' && cm[2] == 'd') {
-            cmd = CMD_ADD;
-            ret = _process_request_storage(pr, token_max);
-        } else if (cm[0] == 'c' && cm[1] == 'a' && cm[2] == 's') {
-            cmd = CMD_CAS;
-            ret = _process_request_storage(pr, token_max);
-        }
-        break;
-    case 4:
-        if (strncmp(cm, "gets", 4) == 0) {
-            cmd = CMD_GETS;
-            type = CMD_TYPE_GET;
-            token_max = 2; // don't chew through multigets.
-            ret = _process_request_simple(pr, 2, 2);
-        } else if (strncmp(cm, "incr", 4) == 0) {
-            cmd = CMD_INCR;
-            ret = _process_request_simple(pr, 3, 4);
-        } else if (strncmp(cm, "decr", 4) == 0) {
-            cmd = CMD_DECR;
-            ret = _process_request_simple(pr, 3, 4);
-        } else if (strncmp(cm, "gats", 4) == 0) {
-            cmd = CMD_GATS;
-            type = CMD_TYPE_GET;
-            ret = _process_request_gat(pr);
-        } else if (strncmp(cm, "quit", 4) == 0) {
-            cmd = CMD_QUIT;
-        }
-        break;
-    case 5:
-        if (strncmp(cm, "touch", 5) == 0) {
-            cmd = CMD_TOUCH;
-            ret = _process_request_simple(pr, 3, 4);
-        } else if (strncmp(cm, "stats", 5) == 0) {
-            cmd = CMD_STATS;
-            // Don't process a key; fetch via arguments.
-            _process_tokenize(pr, token_max);
-        } else if (strncmp(cm, "watch", 5) == 0) {
-            cmd = CMD_WATCH;
-            _process_tokenize(pr, token_max);
-        }
-        break;
-    case 6:
-        if (strncmp(cm, "delete", 6) == 0) {
-            cmd = CMD_DELETE;
-            ret = _process_request_simple(pr, 2, 4);
-        } else if (strncmp(cm, "append", 6) == 0) {
-            cmd = CMD_APPEND;
-            ret = _process_request_storage(pr, token_max);
-        }
-        break;
-    case 7:
-        if (strncmp(cm, "replace", 7) == 0) {
-            cmd = CMD_REPLACE;
-            ret = _process_request_storage(pr, token_max);
-        } else if (strncmp(cm, "prepend", 7) == 0) {
-            cmd = CMD_PREPEND;
-            ret = _process_request_storage(pr, token_max);
-        } else if (strncmp(cm, "version", 7) == 0) {
-            cmd = CMD_VERSION;
-            _process_tokenize(pr, token_max);
-        }
-        break;
+            break;
+        case 5:
+            if (strncmp(cm, "touch", 5) == 0) {
+                cmd = CMD_TOUCH;
+                ret = _process_request_simple(pr, 3, 4);
+            } else if (strncmp(cm, "stats", 5) == 0) {
+                cmd = CMD_STATS;
+                // Don't process a key; fetch via arguments.
+                _process_tokenize(pr, token_max);
+            } else if (strncmp(cm, "watch", 5) == 0) {
+                cmd = CMD_WATCH;
+                _process_tokenize(pr, token_max);
+            }
+            break;
+        case 6:
+            if (strncmp(cm, "delete", 6) == 0) {
+                cmd = CMD_DELETE;
+                ret = _process_request_simple(pr, 2, 4);
+            } else if (strncmp(cm, "append", 6) == 0) {
+                cmd = CMD_APPEND;
+                ret = _process_request_storage(pr, token_max);
+            }
+            break;
+        case 7:
+            if (strncmp(cm, "replace", 7) == 0) {
+                cmd = CMD_REPLACE;
+                ret = _process_request_storage(pr, token_max);
+            } else if (strncmp(cm, "prepend", 7) == 0) {
+                cmd = CMD_PREPEND;
+                ret = _process_request_storage(pr, token_max);
+            } else if (strncmp(cm, "version", 7) == 0) {
+                cmd = CMD_VERSION;
+                _process_tokenize(pr, token_max);
+            }
+            break;
     }
 
     // TODO: log more specific error code.
@@ -464,8 +452,7 @@ int process_request(mcp_parser_t *pr, const char *command, size_t cmdlen)
 }
 
 // FIXME (v2): any reason to pass in command/cmdlen separately?
-mcp_request_t *mcp_new_request(lua_State *L, mcp_parser_t *pr, const char *command, size_t cmdlen)
-{
+mcp_request_t *mcp_new_request(lua_State *L, mcp_parser_t *pr, const char *command, size_t cmdlen) {
     mcp_request_t *rq = lua_newuserdatauv(L, sizeof(mcp_request_t) + MCP_REQUEST_MAXLEN, 0);
     // TODO (v2): memset only the non-data part? as the rest gets memcpy'd
     // over.
@@ -485,8 +472,7 @@ mcp_request_t *mcp_new_request(lua_State *L, mcp_parser_t *pr, const char *comma
 }
 
 // fill a preallocated request object.
-void mcp_set_request(mcp_parser_t *pr, mcp_request_t *rq, const char *command, size_t cmdlen)
-{
+void mcp_set_request(mcp_parser_t *pr, mcp_request_t *rq, const char *command, size_t cmdlen) {
     memset(rq, 0, sizeof(mcp_request_t));
     memcpy(&rq->pr, pr, sizeof(*pr));
 
@@ -501,9 +487,8 @@ void mcp_set_request(mcp_parser_t *pr, mcp_request_t *rq, const char *command, s
 // We should not guarantee order when updating meta flags, which would allow
 // blanking tokens and appending new ones.
 // TODO (v2): much of the length is the key, avoid copying it.
-int mcp_request_render(mcp_request_t *rq, int idx, const char flag, const char *tok, size_t len)
-{
-    char temp[MCP_REQUEST_MAXLEN + 1];
+int mcp_request_render(mcp_request_t *rq, int idx, const char flag, const char *tok, size_t len) {
+    char temp[MCP_REQUEST_MAXLEN+1];
     char *p = temp;
     mcp_parser_t *pr = &rq->pr;
 
@@ -528,17 +513,17 @@ int mcp_request_render(mcp_request_t *rq, int idx, const char flag, const char *
     }
 
     // Add a space and copy more tokens if there were more.
-    if (idx + 1 < pr->ntokens) {
+    if (idx+1 < pr->ntokens) {
         if (flag || len != 0) {
             // Only pre-space if not deleting the token.
             *p = ' ';
             p++;
         }
-        memcpy(p, &pr->request[pr->tokens[idx + 1]], pr->tokens[pr->ntokens] - pr->tokens[idx + 1]);
-        p += pr->tokens[pr->ntokens] - pr->tokens[idx + 1];
+        memcpy(p, &pr->request[pr->tokens[idx+1]], pr->tokens[pr->ntokens] - pr->tokens[idx+1]);
+        p += pr->tokens[pr->ntokens] - pr->tokens[idx+1];
     } else {
         // If we removed something from the end we might've left some spaces.
-        while (*(p - 1) == ' ') {
+        while (*(p-1) == ' ') {
             p--;
         }
     }
@@ -564,8 +549,7 @@ int mcp_request_render(mcp_request_t *rq, int idx, const char flag, const char *
     return 0;
 }
 
-int mcp_request_append(mcp_request_t *rq, const char flag, const char *tok, size_t len)
-{
+int mcp_request_append(mcp_request_t *rq, const char flag, const char *tok, size_t len) {
     mcp_parser_t *pr = &rq->pr;
     const char *start = pr->request;
     char *p = (char *)pr->request + pr->reqlen - 2; // start at the \r
@@ -605,10 +589,9 @@ int mcp_request_append(mcp_request_t *rq, const char flag, const char *tok, size
     return 0;
 }
 
-void mcp_request_attach(mcp_request_t *rq, io_pending_proxy_t *p)
-{
+void mcp_request_attach(mcp_request_t *rq, io_pending_proxy_t *p) {
     mcp_parser_t *pr = &rq->pr;
-    char *r = (char *)pr->request;
+    char *r = (char *) pr->request;
     size_t len = pr->reqlen;
 
     // The stringified request. This is also referencing into the coroutine
@@ -627,8 +610,7 @@ void mcp_request_attach(mcp_request_t *rq, io_pending_proxy_t *p)
 
 // second argument is optional, for building set requests.
 // TODO: append the \r\n for the VAL?
-int mcplib_request(lua_State *L)
-{
+int mcplib_request(lua_State *L) {
     LIBEVENT_THREAD *t = PROXY_GET_THR(L);
     size_t len = 0;
     size_t vlen = 0;
@@ -638,7 +620,7 @@ int mcplib_request(lua_State *L)
     int type = lua_type(L, 2);
     if (type == LUA_TSTRING) {
         val = luaL_optlstring(L, 2, NULL, &vlen);
-        if (vlen < 2 || memcmp(val + vlen - 2, "\r\n", 2) != 0) {
+        if (vlen < 2 || memcmp(val+vlen-2, "\r\n", 2) != 0) {
             proxy_lua_error(L, "value passed to mcp.request must end with \\r\\n");
         }
     } else if (type == LUA_TUSERDATA) {
@@ -696,8 +678,7 @@ int mcplib_request(lua_State *L)
     return 1;
 }
 
-int mcplib_request_key(lua_State *L)
-{
+int mcplib_request_key(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, -1, "mcp.request");
     lua_pushlstring(L, MCP_PARSER_KEY(rq->pr), rq->pr.klen);
     return 1;
@@ -708,11 +689,10 @@ int mcplib_request_key(lua_State *L)
 // const. It might be better to just remove the const higher up the chain, but
 // I'd rather not. So for now these functions will be dumping the const to
 // modify the string.
-int mcplib_request_ltrimkey(lua_State *L)
-{
+int mcplib_request_ltrimkey(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, -2, "mcp.request");
     int totrim = luaL_checkinteger(L, -1);
-    char *key = (char *)MCP_PARSER_KEY(rq->pr);
+    char *key = (char *) MCP_PARSER_KEY(rq->pr);
 
     if (totrim > rq->pr.klen) {
         proxy_lua_error(L, "ltrimkey cannot zero out key");
@@ -725,11 +705,10 @@ int mcplib_request_ltrimkey(lua_State *L)
     return 1;
 }
 
-int mcplib_request_rtrimkey(lua_State *L)
-{
+int mcplib_request_rtrimkey(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, -2, "mcp.request");
     int totrim = luaL_checkinteger(L, -1);
-    char *key = (char *)MCP_PARSER_KEY(rq->pr);
+    char *key = (char *) MCP_PARSER_KEY(rq->pr);
 
     if (totrim > rq->pr.klen) {
         proxy_lua_error(L, "rtrimkey cannot zero out key");
@@ -743,8 +722,7 @@ int mcplib_request_rtrimkey(lua_State *L)
 }
 
 // Virtual table operations on the request.
-int mcplib_request_token(lua_State *L)
-{
+int mcplib_request_token(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     int argc = lua_gettop(L);
 
@@ -766,15 +744,15 @@ int mcplib_request_token(lua_State *L)
         // overwriting a token.
         size_t newlen = 0;
         const char *newtok = lua_tolstring(L, 3, &newlen);
-        if (mcp_request_render(rq, token - 1, 0, newtok, newlen) != 0) {
+        if (mcp_request_render(rq, token-1, 0, newtok, newlen) != 0) {
             proxy_lua_error(L, "token(): request malformed after edit");
             return 0;
         }
         return 0;
     } else {
         // fetching a token.
-        const char *start = rq->pr.request + rq->pr.tokens[token - 1];
-        vlen = _process_token_len(&rq->pr, token - 1);
+        const char *start = rq->pr.request + rq->pr.tokens[token-1];
+        vlen = _process_token_len(&rq->pr, token-1);
 
         P_DEBUG("%s: pushing token of len: %lu\n", __func__, vlen);
         lua_pushlstring(L, start, vlen);
@@ -785,8 +763,7 @@ int mcplib_request_token(lua_State *L)
 }
 
 // Fetch only.
-int mcplib_request_token_int(lua_State *L)
-{
+int mcplib_request_token_int(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     int argc = lua_gettop(L);
 
@@ -805,8 +782,8 @@ int mcplib_request_token_int(lua_State *L)
 
     size_t vlen = 0;
     // fetching a token.
-    const char *s = rq->pr.request + rq->pr.tokens[x - 1];
-    vlen = _process_token_len(&rq->pr, x - 1);
+    const char *s = rq->pr.request + rq->pr.tokens[x-1];
+    vlen = _process_token_len(&rq->pr, x-1);
     // do a funny dance to safely strtol the token.
     // TODO: use tokenizer based tokto when merged.
     char temp[22];
@@ -823,22 +800,19 @@ int mcplib_request_token_int(lua_State *L)
     return 1;
 }
 
-int mcplib_request_ntokens(lua_State *L)
-{
+int mcplib_request_ntokens(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     lua_pushinteger(L, rq->pr.ntokens);
     return 1;
 }
 
-int mcplib_request_command(lua_State *L)
-{
+int mcplib_request_command(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, -1, "mcp.request");
     lua_pushinteger(L, rq->pr.command);
     return 1;
 }
 
-int mcplib_request_has_flag(lua_State *L)
-{
+int mcplib_request_has_flag(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     size_t len = 0;
     const char *flagstr = luaL_checklstring(L, 2, &len);
@@ -862,8 +836,7 @@ int mcplib_request_has_flag(lua_State *L)
 
 // req:flag_token("F") -> (bool, nil|token)
 // req:flag_token("O", "Onewopauqe") -> (bool, oldtoken)
-int mcplib_request_flag_token(lua_State *L)
-{
+int mcplib_request_flag_token(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     size_t len = 0;
     const char *flagstr = luaL_checklstring(L, 2, &len);
@@ -887,13 +860,13 @@ int mcplib_request_flag_token(lua_State *L)
         // The flag definitely exists, but sadly we need to scan for the
         // actual flag to see if it has a token.
         lua_pushboolean(L, 1);
-        for (int x = rq->pr.keytoken + 1; x < rq->pr.ntokens; x++) {
+        for (int x = rq->pr.keytoken+1; x < rq->pr.ntokens; x++) {
             const char *s = rq->pr.request + rq->pr.tokens[x];
             if (s[0] == flagstr[0]) {
                 size_t vlen = _process_token_len(&rq->pr, x);
                 if (vlen > 1) {
                     // strip the flag off the token and return.
-                    lua_pushlstring(L, s + 1, vlen - 1);
+                    lua_pushlstring(L, s+1, vlen-1);
                     ret = 2;
                 }
 
@@ -919,8 +892,7 @@ int mcplib_request_flag_token(lua_State *L)
 // returns bool, int
 // bool results if flag exists or not
 // if int conversion fails, int is nil
-int mcplib_request_flag_token_int(lua_State *L)
-{
+int mcplib_request_flag_token_int(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     size_t len = 0;
     const char *flagstr = luaL_checklstring(L, 2, &len);
@@ -938,7 +910,7 @@ int mcplib_request_flag_token_int(lua_State *L)
     int ret = 1;
     if (rq->pr.t.meta.flags & flagbit) {
         lua_pushboolean(L, 1);
-        for (int x = rq->pr.keytoken + 1; x < rq->pr.ntokens; x++) {
+        for (int x = rq->pr.keytoken+1; x < rq->pr.ntokens; x++) {
             const char *s = rq->pr.request + rq->pr.tokens[x];
             if (s[0] == flagstr[0]) {
                 size_t vlen = _process_token_len(&rq->pr, x);
@@ -946,9 +918,9 @@ int mcplib_request_flag_token_int(lua_State *L)
                     // do a funny dance to safely strtol the token.
                     // TODO: use tokenizer based tokto when merged.
                     char temp[22];
-                    int tocopy = vlen > 22 ? 21 : vlen - 1;
-                    memcpy(temp, s + 1, tocopy);
-                    temp[vlen - 1] = '\0';
+                    int tocopy = vlen > 22 ? 21 : vlen-1;
+                    memcpy(temp, s+1, tocopy);
+                    temp[vlen-1] = '\0';
                     int64_t token = 0;
                     if (safe_strtoll(temp, &token)) {
                         lua_pushinteger(L, token);
@@ -970,8 +942,7 @@ int mcplib_request_flag_token_int(lua_State *L)
 
 // these functions take token as string or number
 // if number, internally convert it to avoid creating garbage
-static inline char _mcp_request_get_arg_flag(lua_State *L, int idx)
-{
+static inline char _mcp_request_get_arg_flag(lua_State *L, int idx) {
     size_t len = 0;
     const char *flagstr = luaL_checklstring(L, idx, &len);
 
@@ -988,9 +959,7 @@ static inline char _mcp_request_get_arg_flag(lua_State *L, int idx)
 }
 
 // *tostring must be large enough to hold a 64bit number as a string.
-static inline const char *_mcp_request_check_flag_token(lua_State *L, int idx, char *tostring,
-                                                        size_t *tlen)
-{
+static inline const char * _mcp_request_check_flag_token(lua_State *L, int idx, char *tostring, size_t *tlen) {
     const char *token = NULL;
     *tlen = 0;
     if (lua_isstring(L, idx)) {
@@ -1018,8 +987,7 @@ static inline const char *_mcp_request_check_flag_token(lua_State *L, int idx, c
 
 // req:flag_add("F", token) -> (bool)
 // if token is "example", appends "Fexample" to request
-int mcplib_request_flag_add(lua_State *L)
-{
+int mcplib_request_flag_add(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     char flag = _mcp_request_get_arg_flag(L, 2);
     char tostring[30];
@@ -1045,8 +1013,7 @@ int mcplib_request_flag_add(lua_State *L)
 
 // req:flag_set("F", token) -> (bool) [overwrites if exists]
 // if token is "example", appends "Fexample" to request
-int mcplib_request_flag_set(lua_State *L)
-{
+int mcplib_request_flag_set(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     char flag = _mcp_request_get_arg_flag(L, 2);
     char tostring[30];
@@ -1077,8 +1044,7 @@ int mcplib_request_flag_set(lua_State *L)
 // allows replacing a flag with a different flag
 // req:flag_replace("F", "N", token) -> (bool)
 // if token is "example", appends "Nexample" to request
-int mcplib_request_flag_replace(lua_State *L)
-{
+int mcplib_request_flag_replace(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     char flag = _mcp_request_get_arg_flag(L, 2);
     char newflag = _mcp_request_get_arg_flag(L, 3);
@@ -1106,8 +1072,7 @@ int mcplib_request_flag_replace(lua_State *L)
 
 // req:flag_del("F") -> (bool)
 // remove a flag if exists
-int mcplib_request_flag_del(lua_State *L)
-{
+int mcplib_request_flag_del(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     char flag = _mcp_request_get_arg_flag(L, 2);
 
@@ -1133,8 +1098,7 @@ int mcplib_request_flag_del(lua_State *L)
 // returns true, nil if matches
 // returns false, res token if not match.
 //
-int mcplib_request_match_res(lua_State *L)
-{
+int mcplib_request_match_res(lua_State *L) {
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     mcp_resp_t *rs = luaL_checkudata(L, 2, "mcp.response");
 
@@ -1208,8 +1172,7 @@ int mcplib_request_match_res(lua_State *L)
     return 2;
 }
 
-void mcp_request_cleanup(LIBEVENT_THREAD *t, mcp_request_t *rq)
-{
+void mcp_request_cleanup(LIBEVENT_THREAD *t, mcp_request_t *rq) {
     // During nread c->item is the malloc'ed buffer. not yet put into
     // rq->buf - this gets freed because we've also set c->item_malloced if
     // the connection closes before finishing nread.
@@ -1224,8 +1187,7 @@ void mcp_request_cleanup(LIBEVENT_THREAD *t, mcp_request_t *rq)
     }
 }
 
-int mcplib_request_gc(lua_State *L)
-{
+int mcplib_request_gc(lua_State *L) {
     LIBEVENT_THREAD *t = PROXY_GET_THR(L);
     mcp_request_t *rq = luaL_checkudata(L, -1, "mcp.request");
     mcp_request_cleanup(t, rq);
@@ -1233,11 +1195,10 @@ int mcplib_request_gc(lua_State *L)
     return 0;
 }
 
-static int _mcp_request_find_flag(mcp_request_t *rq, const char flag)
-{
+static int _mcp_request_find_flag(mcp_request_t *rq, const char flag) {
     uint64_t flagbit = (uint64_t)1 << (flag - 65);
     if (rq->pr.t.meta.flags & flagbit) {
-        for (int x = rq->pr.keytoken + 1; x < rq->pr.ntokens; x++) {
+        for (int x = rq->pr.keytoken+1; x < rq->pr.ntokens; x++) {
             const char *s = rq->pr.request + rq->pr.tokens[x];
             if (s[0] == flag) {
                 return x;
@@ -1247,41 +1208,38 @@ static int _mcp_request_find_flag(mcp_request_t *rq, const char flag)
     return -1;
 }
 
-int mcp_request_find_flag_index(mcp_request_t *rq, const char flag)
-{
+int mcp_request_find_flag_index(mcp_request_t *rq, const char flag) {
     int x = _mcp_request_find_flag(rq, flag);
     return x;
 }
 
-int mcp_request_find_flag_token(mcp_request_t *rq, const char flag, const char **token, size_t *len)
-{
+int mcp_request_find_flag_token(mcp_request_t *rq, const char flag, const char **token, size_t *len) {
     int x = _mcp_request_find_flag(rq, flag);
     if (x > 0) {
         size_t tlen = _process_token_len(&rq->pr, x);
         if (tlen > 1) {
-            *token = rq->pr.request + rq->pr.tokens[x] + 1;
+            *token = rq->pr.request + rq->pr.tokens[x] +1;
         } else {
             *token = NULL;
         }
-        *len = tlen - 1;
+        *len = tlen-1;
     }
     return x;
 }
 
 // FIXME: temporary copypasta accessor until request objects can be moved to
 // mcmc tokenizer.
-int mcp_request_find_flag_tokenint64(mcp_request_t *rq, const char flag, int64_t *token)
-{
-    for (int x = rq->pr.keytoken + 1; x < rq->pr.ntokens; x++) {
+int mcp_request_find_flag_tokenint64(mcp_request_t *rq, const char flag, int64_t *token) {
+    for (int x = rq->pr.keytoken+1; x < rq->pr.ntokens; x++) {
         const char *s = rq->pr.request + rq->pr.tokens[x];
         if (s[0] == flag) {
             size_t vlen = _process_token_len(&rq->pr, x);
             if (vlen > 1) {
                 // do a funny dance to safely strtol the token.
                 char temp[22];
-                int tocopy = vlen > 22 ? 21 : vlen - 1;
-                memcpy(temp, s + 1, tocopy);
-                temp[vlen - 1] = '\0';
+                int tocopy = vlen > 22 ? 21 : vlen-1;
+                memcpy(temp, s+1, tocopy);
+                temp[vlen-1] = '\0';
                 if (safe_strtoll(temp, token)) {
                     return 0;
                 } else {

@@ -1,17 +1,16 @@
-#include "memcached.h"
-#include <errno.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/capsicum.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 #include <unistd.h>
+#include "memcached.h"
 
 /*
  * dropping privileges is entering in capability mode
  * in FreeBSD vocabulary.
  */
-void drop_privileges()
-{
+void drop_privileges() {
     cap_rights_t wd, rd;
 
     if (cap_rights_init(&wd, CAP_WRITE, CAP_READ) == NULL) {
@@ -45,7 +44,6 @@ void drop_privileges()
     }
 }
 
-void setup_privilege_violations_handler(void)
-{
-    // not needed
+void setup_privilege_violations_handler(void) {
+   // not needed
 }

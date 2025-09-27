@@ -1,8 +1,8 @@
 /* -*- Mode: C; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
-#include <assert.h>
-#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
+#include <inttypes.h>
+#include <assert.h>
 
 #ifndef NDEBUG
 #include <signal.h>
@@ -15,11 +15,11 @@ const uint64_t redzone_pattern = 0xdeadbeefcafedeed;
 int cache_error = 0;
 #endif
 
-cache_t *cache_create(const char *name, size_t bufsize, size_t align)
-{
-    cache_t *ret = calloc(1, sizeof(cache_t));
-    char *nm = strdup(name);
-    if (ret == NULL || nm == NULL || pthread_mutex_init(&ret->mutex, NULL) == -1) {
+cache_t* cache_create(const char *name, size_t bufsize, size_t align) {
+    cache_t* ret = calloc(1, sizeof(cache_t));
+    char* nm = strdup(name);
+    if (ret == NULL || nm == NULL ||
+        pthread_mutex_init(&ret->mutex, NULL) == -1) {
         free(ret);
         free(nm);
         return NULL;
@@ -38,15 +38,13 @@ cache_t *cache_create(const char *name, size_t bufsize, size_t align)
     return ret;
 }
 
-void cache_set_limit(cache_t *cache, int limit)
-{
+void cache_set_limit(cache_t *cache, int limit) {
     pthread_mutex_lock(&cache->mutex);
     cache->limit = limit;
     pthread_mutex_unlock(&cache->mutex);
 }
 
-static inline void *get_object(void *ptr)
-{
+static inline void* get_object(void *ptr) {
 #ifndef NDEBUG
     uint64_t *pre = ptr;
     return pre + 1;
@@ -55,8 +53,7 @@ static inline void *get_object(void *ptr)
 #endif
 }
 
-void cache_destroy(cache_t *cache)
-{
+void cache_destroy(cache_t *cache) {
     while (!STAILQ_EMPTY(&cache->head)) {
         struct cache_free_s *o = STAILQ_FIRST(&cache->head);
         STAILQ_REMOVE_HEAD(&cache->head, c_next);
@@ -67,8 +64,7 @@ void cache_destroy(cache_t *cache)
     free(cache);
 }
 
-void *cache_alloc(cache_t *cache)
-{
+void* cache_alloc(cache_t *cache) {
     void *ret;
     pthread_mutex_lock(&cache->mutex);
     ret = do_cache_alloc(cache);
@@ -76,8 +72,7 @@ void *cache_alloc(cache_t *cache)
     return ret;
 }
 
-void *do_cache_alloc(cache_t *cache)
-{
+void* do_cache_alloc(cache_t *cache) {
     void *ret;
     void *object;
     if (cache->freecurr > 0) {
@@ -101,28 +96,26 @@ void *do_cache_alloc(cache_t *cache)
         /* add a simple form of buffer-check */
         uint64_t *pre = ret;
         *pre = redzone_pattern;
-        ret = pre + 1;
-        memcpy(((char *)ret) + cache->bufsize - (2 * sizeof(redzone_pattern)), &redzone_pattern,
-               sizeof(redzone_pattern));
+        ret = pre+1;
+        memcpy(((char*)ret) + cache->bufsize - (2 * sizeof(redzone_pattern)),
+               &redzone_pattern, sizeof(redzone_pattern));
     }
 #endif
 
     return object;
 }
 
-void cache_free(cache_t *cache, void *ptr)
-{
+void cache_free(cache_t *cache, void *ptr) {
     pthread_mutex_lock(&cache->mutex);
     do_cache_free(cache, ptr);
     pthread_mutex_unlock(&cache->mutex);
 }
 
-void do_cache_free(cache_t *cache, void *ptr)
-{
+void do_cache_free(cache_t *cache, void *ptr) {
 #ifndef NDEBUG
     /* validate redzone... */
-    if (memcmp(((char *)ptr) + cache->bufsize - (2 * sizeof(redzone_pattern)), &redzone_pattern,
-               sizeof(redzone_pattern)) != 0) {
+    if (memcmp(((char*)ptr) + cache->bufsize - (2 * sizeof(redzone_pattern)),
+               &redzone_pattern, sizeof(redzone_pattern)) != 0) {
         raise(SIGABRT);
         cache_error = 1;
         return;
@@ -144,3 +137,4 @@ void do_cache_free(cache_t *cache, void *ptr)
         cache->freecurr++;
     }
 }
+

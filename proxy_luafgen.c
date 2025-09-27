@@ -14,8 +14,7 @@ static void proxy_return_rqu_cb(io_pending_t *pending);
 
 // If we're GC'ed but not closed, it means it was created but never
 // attached to a function, so ensure everything is closed properly.
-int mcplib_funcgen_gc(lua_State *L)
-{
+int mcplib_funcgen_gc(lua_State *L) {
     mcp_funcgen_t *fgen = luaL_checkudata(L, -1, "mcp.funcgen");
     if (fgen->closed) {
         return 0;
@@ -28,8 +27,7 @@ int mcplib_funcgen_gc(lua_State *L)
 }
 
 // handler for *_wait_*() variants and sleep calls
-static void mcp_funcgen_wait_handler(const int fd, const short which, void *arg)
-{
+static void mcp_funcgen_wait_handler(const int fd, const short which, void *arg) {
     mcp_rcontext_t *rctx = arg;
 
     // if we were in waiting: reset wait mode, push wait_done + boolean true
@@ -62,9 +60,7 @@ static void mcp_funcgen_wait_handler(const int fd, const short which, void *arg)
 // heirarchy, allowing dynamic runtimes at high speed.
 
 // must be called with fgen on top of stack in fgen->thread->L
-static void mcp_rcontext_cleanup(lua_State *L, mcp_funcgen_t *fgen, mcp_rcontext_t *rctx,
-                                 int fgen_idx)
-{
+static void mcp_rcontext_cleanup(lua_State *L, mcp_funcgen_t *fgen, mcp_rcontext_t *rctx, int fgen_idx) {
     luaL_unref(L, LUA_REGISTRYINDEX, rctx->coroutine_ref);
     luaL_unref(L, LUA_REGISTRYINDEX, rctx->function_ref);
     if (rctx->request_ref) {
@@ -143,8 +139,7 @@ static void mcp_rcontext_cleanup(lua_State *L, mcp_funcgen_t *fgen, mcp_rcontext
 #define FGEN_FREE_PRESSURE_DROP 200
 #define FGEN_FREE_WAIT 60 // seconds.
 #endif
-static void _mcplib_funcgen_cache(mcp_funcgen_t *fgen, mcp_rcontext_t *rctx)
-{
+static void _mcplib_funcgen_cache(mcp_funcgen_t *fgen, mcp_rcontext_t *rctx) {
     bool do_cache = true;
     // Easing algorithm to decide when to "early free" rctx slots:
     // - If we recently allocated a slot, reset pressure.
@@ -158,7 +153,7 @@ static void _mcplib_funcgen_cache(mcp_funcgen_t *fgen, mcp_rcontext_t *rctx)
     //
     // This should allow bursty traffic to avoid spinning on alloc/frees,
     // while one-time bursts will slowly free slots back down to a min of 1.
-    if (fgen->free > fgen->total / 2 - 1) {
+    if (fgen->free > fgen->total/2 - 1) {
         if (fgen->free_pressure++ > FGEN_FREE_PRESSURE_MAX) {
             struct timespec now;
             clock_gettime(CLOCK_REALTIME, &now);
@@ -206,8 +201,7 @@ static void _mcplib_funcgen_cache(mcp_funcgen_t *fgen, mcp_rcontext_t *rctx)
 }
 
 // call with stack: mcp.funcgen -2, function -1
-static int _mcplib_funcgen_gencall(lua_State *L)
-{
+static int _mcplib_funcgen_gencall(lua_State *L) {
     mcp_funcgen_t *fgen = luaL_checkudata(L, -2, "mcp.funcgen");
     int fgen_idx = lua_absindex(L, -2);
     // create the ctx object.
@@ -295,7 +289,7 @@ static int _mcplib_funcgen_gencall(lua_State *L)
     // rc, t -> t, rc
     lua_rotate(L, -2, 1);
     rc->self_ref = luaL_ref(L, -2); // pop rcontext
-    lua_pop(L, 1);                  // pop ref table.
+    lua_pop(L, 1); // pop ref table.
 
     _mcplib_funcgen_cache(fgen, rc);
 
@@ -316,8 +310,7 @@ static int _mcplib_funcgen_gencall(lua_State *L)
     return 1;
 }
 
-static void _mcp_funcgen_return_rctx(mcp_rcontext_t *rctx)
-{
+static void _mcp_funcgen_return_rctx(mcp_rcontext_t *rctx) {
     mcp_funcgen_t *fgen = rctx->fgen;
     assert(rctx->pending_reqs == 0);
     int res = lua_status(rctx->Lc);
@@ -394,8 +387,7 @@ static void _mcp_funcgen_return_rctx(mcp_rcontext_t *rctx)
 // TODO: check rctx->awaiting before returning?
 // TODO: separate the "cleanup" portion from the "Return to cache" portion, so
 // we can call that directly for subrctx's
-void mcp_funcgen_return_rctx(mcp_rcontext_t *rctx)
-{
+void mcp_funcgen_return_rctx(mcp_rcontext_t *rctx) {
     mcp_funcgen_t *fgen = rctx->fgen;
     if (rctx->pending_reqs != 0) {
         // not ready to return to cache yet.
@@ -417,8 +409,7 @@ void mcp_funcgen_return_rctx(mcp_rcontext_t *rctx)
     _mcplib_funcgen_cache(fgen, rctx);
 }
 
-mcp_rcontext_t *mcp_funcgen_get_rctx(lua_State *L, int fgen_ref, mcp_funcgen_t *fgen)
-{
+mcp_rcontext_t *mcp_funcgen_get_rctx(lua_State *L, int fgen_ref, mcp_funcgen_t *fgen) {
     mcp_rcontext_t *rctx = NULL;
     // nothing left in slot cache, generate a new function.
     if (fgen->free == 0) {
@@ -443,16 +434,15 @@ mcp_rcontext_t *mcp_funcgen_get_rctx(lua_State *L, int fgen_ref, mcp_funcgen_t *
         P_DEBUG("%s: serving from cache\n", __func__);
     }
 
-    rctx = fgen->list[fgen->free - 1];
-    fgen->list[fgen->free - 1] = NULL;
+    rctx = fgen->list[fgen->free-1];
+    fgen->list[fgen->free-1] = NULL;
     fgen->free--;
 
     // on non-error, return the response object upward.
     return rctx;
 }
 
-mcp_rcontext_t *mcp_funcgen_start(lua_State *L, mcp_funcgen_t *fgen, mcp_parser_t *pr)
-{
+mcp_rcontext_t *mcp_funcgen_start(lua_State *L, mcp_funcgen_t *fgen, mcp_parser_t *pr) {
     if (fgen->is_router) {
         fgen = mcp_funcgen_route(L, fgen, pr);
         if (fgen == NULL) {
@@ -489,8 +479,7 @@ mcp_rcontext_t *mcp_funcgen_start(lua_State *L, mcp_funcgen_t *fgen, mcp_parser_
 
 // calling either with self_ref set, or with fgen in stack -1 (ie; from GC
 // function without ever being attached to anything)
-static void mcp_funcgen_cleanup(lua_State *L, mcp_funcgen_t *fgen)
-{
+static void mcp_funcgen_cleanup(lua_State *L, mcp_funcgen_t *fgen) {
     int fgen_idx = 0;
     lua_checkstack(L, 5); // paranoia. this can recurse from a router.
     // pull the fgen into the stack.
@@ -561,8 +550,7 @@ static void mcp_funcgen_cleanup(lua_State *L, mcp_funcgen_t *fgen)
 
 // Must be called with the function generator at on top of stack
 // Pops the value from the stack.
-void mcp_funcgen_reference(lua_State *L)
-{
+void mcp_funcgen_reference(lua_State *L) {
     mcp_funcgen_t *fgen = luaL_checkudata(L, -1, "mcp.funcgen");
     if (fgen->self_ref) {
         fgen->refcount++;
@@ -574,8 +562,7 @@ void mcp_funcgen_reference(lua_State *L)
     P_DEBUG("%s: funcgen referenced: %d\n", __func__, fgen->refcount);
 }
 
-void mcp_funcgen_dereference(lua_State *L, mcp_funcgen_t *fgen)
-{
+void mcp_funcgen_dereference(lua_State *L, mcp_funcgen_t *fgen) {
     assert(fgen->refcount > 0);
     fgen->refcount--;
     P_DEBUG("%s: funcgen dereferenced: %d\n", __func__, fgen->refcount);
@@ -591,8 +578,7 @@ void mcp_funcgen_dereference(lua_State *L, mcp_funcgen_t *fgen)
 
 // All we need to do here is copy the function reference we've stashed into
 // the C closure's upvalue and return it.
-static int _mcplib_funcgenbare_generator(lua_State *L)
-{
+static int _mcplib_funcgenbare_generator(lua_State *L) {
     lua_pushvalue(L, lua_upvalueindex(1));
     return 1;
 }
@@ -601,8 +587,7 @@ static int _mcplib_funcgenbare_generator(lua_State *L)
 // the function passed in here is a standard 'function(r) etc end' prototype,
 // which we want to always return instead of calling a real generator
 // function.
-int mcplib_funcgenbare_new(lua_State *L)
-{
+int mcplib_funcgenbare_new(lua_State *L) {
     if (!lua_isfunction(L, -1)) {
         proxy_lua_error(L, "Must pass a function to mcp.funcgenbare_new");
         return 0;
@@ -630,8 +615,7 @@ int mcplib_funcgenbare_new(lua_State *L)
 }
 
 #define FGEN_DEFAULT_FREELIST_SIZE 8
-int mcplib_funcgen_new(lua_State *L)
-{
+int mcplib_funcgen_new(lua_State *L) {
     LIBEVENT_THREAD *t = PROXY_GET_THR(L);
 
     mcp_funcgen_t *fgen = lua_newuserdatauv(L, sizeof(mcp_funcgen_t), 2);
@@ -652,8 +636,7 @@ int mcplib_funcgen_new(lua_State *L)
     return 1;
 }
 
-int mcplib_funcgen_new_handle(lua_State *L)
-{
+int mcplib_funcgen_new_handle(lua_State *L) {
     mcp_funcgen_t *fgen = lua_touserdata(L, 1);
     mcp_pool_proxy_t *pp = NULL;
     mcp_funcgen_t *fg = NULL;
@@ -686,15 +669,14 @@ int mcplib_funcgen_new_handle(lua_State *L)
     if (fgen->queue_list == NULL) {
         fgen->queue_list = malloc(sizeof(struct mcp_rqueue_s));
     } else {
-        fgen->queue_list =
-            realloc(fgen->queue_list, fgen->max_queues * sizeof(struct mcp_rqueue_s));
+        fgen->queue_list = realloc(fgen->queue_list, fgen->max_queues * sizeof(struct mcp_rqueue_s));
     }
     if (fgen->queue_list == NULL) {
         proxy_lua_error(L, "failed to realloc queue list during new_handle()");
         return 0;
     }
 
-    struct mcp_rqueue_s *rqu = &fgen->queue_list[fgen->max_queues - 1];
+    struct mcp_rqueue_s *rqu = &fgen->queue_list[fgen->max_queues-1];
     memset(rqu, 0, sizeof(*rqu));
 
     if (pp) {
@@ -714,12 +696,11 @@ int mcplib_funcgen_new_handle(lua_State *L)
         rqu->obj = fg;
     }
 
-    lua_pushinteger(L, fgen->max_queues - 1);
+    lua_pushinteger(L, fgen->max_queues-1);
     return 1;
 }
 
-int mcplib_funcgen_ready(lua_State *L)
-{
+int mcplib_funcgen_ready(lua_State *L) {
     mcp_funcgen_t *fgen = lua_touserdata(L, 1);
     luaL_checktype(L, 2, LUA_TTABLE);
 
@@ -752,8 +733,7 @@ int mcplib_funcgen_ready(lua_State *L)
     if (lua_getfield(L, 2, "u") == LUA_TNUMBER) {
         int uobj_queues = luaL_checkinteger(L, -1);
         if (uobj_queues < 1 || uobj_queues > RQUEUE_UOBJ_MAX) {
-            proxy_lua_ferror(L, "user obj ('u') in fgen:ready must be between 1 and %d",
-                             RQUEUE_UOBJ_MAX);
+            proxy_lua_ferror(L, "user obj ('u') in fgen:ready must be between 1 and %d", RQUEUE_UOBJ_MAX);
             return 0;
         }
         fgen->uobj_queues = uobj_queues;
@@ -761,7 +741,7 @@ int mcplib_funcgen_ready(lua_State *L)
     lua_pop(L, 1);
 
     // now we test the generator function and create the first slot.
-    lua_pushvalue(L, 1);                                    // copy the funcgen to pass into gencall
+    lua_pushvalue(L, 1); // copy the funcgen to pass into gencall
     lua_rawgeti(L, LUA_REGISTRYINDEX, fgen->generator_ref); // for gencall
     _mcplib_funcgen_gencall(L);
     lua_pop(L, 1); // drop extra funcgen ref.
@@ -775,8 +755,7 @@ int mcplib_funcgen_ready(lua_State *L)
 
 // Handlers for request contexts
 
-int mcplib_rcontext_handle_set_cb(lua_State *L)
-{
+int mcplib_rcontext_handle_set_cb(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     luaL_checktype(L, 2, LUA_TNUMBER);
     luaL_checktype(L, 3, LUA_TFUNCTION);
@@ -802,9 +781,7 @@ int mcplib_rcontext_handle_set_cb(lua_State *L)
 // pushvalue(L, 2)
 // Think this should just document as needing the request object top of stack
 // and xmove without the extra push bits.
-static void _mcplib_rcontext_queue(lua_State *L, mcp_rcontext_t *rctx, mcp_request_t *rq,
-                                   int handle)
-{
+static void _mcplib_rcontext_queue(lua_State *L, mcp_rcontext_t *rctx, mcp_request_t *rq, int handle) {
     if (handle < 0 || handle >= rctx->fgen->max_queues) {
         proxy_lua_error(L, "attempted to enqueue an invalid handle");
         return;
@@ -836,8 +813,7 @@ static void _mcplib_rcontext_queue(lua_State *L, mcp_rcontext_t *rctx, mcp_reque
 // first arg is rcontext
 // then a request object
 // then either a handle (integer) or array style table of handles
-int mcplib_rcontext_enqueue(lua_State *L)
-{
+int mcplib_rcontext_enqueue(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     mcp_request_t *rq = luaL_checkudata(L, 2, "mcp.request");
 
@@ -860,7 +836,7 @@ int mcplib_rcontext_enqueue(lua_State *L)
     } else if (type == LUA_TTABLE) {
         unsigned int len = lua_rawlen(L, 3);
         for (int x = 0; x < len; x++) {
-            type = lua_rawgeti(L, 3, x + 1);
+            type = lua_rawgeti(L, 3, x+1);
             if (type != LUA_TNUMBER) {
                 proxy_lua_error(L, "invalid handle passed to queue via array table");
                 return 0;
@@ -882,10 +858,9 @@ int mcplib_rcontext_enqueue(lua_State *L)
 
 // TODO: pre-generate a result object into sub-rctx's that we can pull up for
 // this, instead of allocating outside of a protected call.
-static void _mcp_resume_rctx_process_error(mcp_rcontext_t *rctx, struct mcp_rqueue_s *rqu)
-{
+static void _mcp_resume_rctx_process_error(mcp_rcontext_t *rctx, struct mcp_rqueue_s *rqu) {
     // we have an error. need to mark the error into the parent rqu
-    rqu->flags |= RQUEUE_R_ERROR | RQUEUE_R_ANY;
+    rqu->flags |= RQUEUE_R_ERROR|RQUEUE_R_ANY;
     mcp_resp_t *r = mcp_prep_bare_resobj(rctx->Lc, rctx->fgen->thread);
     r->status = MCMC_ERR;
     r->resp.code = MCMC_CODE_SERVER_ERROR;
@@ -897,10 +872,9 @@ static void _mcp_resume_rctx_process_error(mcp_rcontext_t *rctx, struct mcp_rque
     }
 }
 
-static void _mcp_start_rctx_process_error(mcp_rcontext_t *rctx, struct mcp_rqueue_s *rqu)
-{
+static void _mcp_start_rctx_process_error(mcp_rcontext_t *rctx, struct mcp_rqueue_s *rqu) {
     // we have an error. need to mark the error into the parent rqu
-    rqu->flags |= RQUEUE_R_ERROR | RQUEUE_R_ANY;
+    rqu->flags |= RQUEUE_R_ERROR|RQUEUE_R_ANY;
     mcp_resp_t *r = mcp_prep_bare_resobj(rctx->Lc, rctx->fgen->thread);
     r->status = MCMC_ERR;
     r->resp.code = MCMC_CODE_SERVER_ERROR;
@@ -914,8 +888,7 @@ static void _mcp_start_rctx_process_error(mcp_rcontext_t *rctx, struct mcp_rqueu
     p->background = true;
 }
 
-static void mcp_start_subrctx(mcp_rcontext_t *rctx)
-{
+static void mcp_start_subrctx(mcp_rcontext_t *rctx) {
     int res = proxy_run_rcontext(rctx);
     struct mcp_rqueue_s *rqu = &rctx->parent->qslots[rctx->parent_handle];
     if (res == LUA_OK) {
@@ -956,8 +929,7 @@ static void mcp_start_subrctx(mcp_rcontext_t *rctx)
     }
 }
 
-static void mcp_resume_rctx_from_cb(mcp_rcontext_t *rctx)
-{
+static void mcp_resume_rctx_from_cb(mcp_rcontext_t *rctx) {
     int res = proxy_run_rcontext(rctx);
     if (rctx->parent) {
         struct mcp_rqueue_s *rqu = &rctx->parent->qslots[rctx->parent_handle];
@@ -966,8 +938,7 @@ static void mcp_resume_rctx_from_cb(mcp_rcontext_t *rctx)
             int handle = rctx->parent_handle;
             int type = lua_type(rctx->Lc, 1);
             mcp_resp_t *r = NULL;
-            if (type == LUA_TUSERDATA &&
-                (r = luaL_testudata(rctx->Lc, 1, "mcp.response")) != NULL) {
+            if (type == LUA_TUSERDATA && (r = luaL_testudata(rctx->Lc, 1, "mcp.response")) != NULL) {
                 // move stack result object into parent rctx rqu slot.
                 assert(rqu->res_ref == 0);
                 rqu->res_ref = luaL_ref(rctx->Lc, LUA_REGISTRYINDEX);
@@ -1004,8 +975,7 @@ static void mcp_resume_rctx_from_cb(mcp_rcontext_t *rctx)
 
 // This "Dummy" IO immediately resumes the yielded function, without a result
 // attached.
-static void proxy_return_rqu_dummy_cb(io_pending_t *pending)
-{
+static void proxy_return_rqu_dummy_cb(io_pending_t *pending) {
     io_pending_proxy_t *p = (io_pending_proxy_t *)pending;
     mcp_rcontext_t *rctx = p->rctx;
 
@@ -1019,8 +989,7 @@ static void proxy_return_rqu_dummy_cb(io_pending_t *pending)
     do_cache_free(p->thread->io_cache, p);
 }
 
-void mcp_process_rctx_wait(mcp_rcontext_t *rctx, int handle)
-{
+void mcp_process_rctx_wait(mcp_rcontext_t *rctx, int handle) {
     struct mcp_rqueue_s *rqu = &rctx->qslots[handle];
     int status = rqu->flags;
     assert(rqu->state == RQUEUE_COMPLETE);
@@ -1029,50 +998,50 @@ void mcp_process_rctx_wait(mcp_rcontext_t *rctx, int handle)
     // we can also resume if we are in wait mode but pending_reqs is down
     // to 1.
     switch (rctx->wait_mode) {
-    case QWAIT_IDLE:
-        // should be impossible to get here.
-        // TODO: find a better path for throwing real errors from these
-        // side cases. would feel better long term.
-        abort();
-        break;
-    case QWAIT_GOOD:
-        if (status & RQUEUE_R_GOOD) {
+        case QWAIT_IDLE:
+            // should be impossible to get here.
+            // TODO: find a better path for throwing real errors from these
+            // side cases. would feel better long term.
+            abort();
+            break;
+        case QWAIT_GOOD:
+            if (status & RQUEUE_R_GOOD) {
+                rctx->wait_done++;
+                rqu->state = RQUEUE_WAITED;
+            }
+            break;
+        case QWAIT_OK:
+            if (status & (RQUEUE_R_GOOD|RQUEUE_R_OK)) {
+                rctx->wait_done++;
+                rqu->state = RQUEUE_WAITED;
+            }
+            break;
+        case QWAIT_ANY:
             rctx->wait_done++;
             rqu->state = RQUEUE_WAITED;
-        }
-        break;
-    case QWAIT_OK:
-        if (status & (RQUEUE_R_GOOD | RQUEUE_R_OK)) {
-            rctx->wait_done++;
-            rqu->state = RQUEUE_WAITED;
-        }
-        break;
-    case QWAIT_ANY:
-        rctx->wait_done++;
-        rqu->state = RQUEUE_WAITED;
-        break;
-    case QWAIT_FASTGOOD:
-        if (status & RQUEUE_R_GOOD) {
-            rctx->wait_done++;
-            rqu->state = RQUEUE_WAITED;
-            // resume early if "good"
-            status |= RQUEUE_R_RESUME;
-        } else if (status & RQUEUE_R_OK) {
-            // count but don't resume early if "ok"
-            rctx->wait_done++;
-            rqu->state = RQUEUE_WAITED;
-        }
-        break;
-    case QWAIT_HANDLE:
-        // waiting for a specific handle to return
-        if (handle == rctx->wait_handle) {
-            rctx->wait_done++;
-            rqu->state = RQUEUE_WAITED;
-        }
-        break;
-    case QWAIT_SLEEP:
-        assert(1 == 0); // should not get here.
-        break;
+            break;
+        case QWAIT_FASTGOOD:
+            if (status & RQUEUE_R_GOOD) {
+                rctx->wait_done++;
+                rqu->state = RQUEUE_WAITED;
+                // resume early if "good"
+                status |= RQUEUE_R_RESUME;
+            } else if (status & RQUEUE_R_OK) {
+                // count but don't resume early if "ok"
+                rctx->wait_done++;
+                rqu->state = RQUEUE_WAITED;
+            }
+            break;
+        case QWAIT_HANDLE:
+            // waiting for a specific handle to return
+            if (handle == rctx->wait_handle) {
+                rctx->wait_done++;
+                rqu->state = RQUEUE_WAITED;
+            }
+            break;
+        case QWAIT_SLEEP:
+            assert(1 == 0); // should not get here.
+            break;
     }
 
     assert(rctx->pending_reqs != 0);
@@ -1123,8 +1092,7 @@ void mcp_process_rctx_wait(mcp_rcontext_t *rctx, int handle)
 // sets the slot's return status code, to be used for filtering responses
 // later.
 // if a callback was set, execute it now.
-int mcp_process_rqueue_return(mcp_rcontext_t *rctx, int handle, mcp_resp_t *res)
-{
+int mcp_process_rqueue_return(mcp_rcontext_t *rctx, int handle, mcp_resp_t *res) {
     struct mcp_rqueue_s *rqu = &rctx->qslots[handle];
     uint8_t flag = RQUEUE_R_ANY;
 
@@ -1151,17 +1119,17 @@ int mcp_process_rqueue_return(mcp_rcontext_t *rctx, int handle, mcp_resp_t *res)
             // allow overriding the result flag from the callback.
             enum mcp_rqueue_e mode = lua_tointeger(rctx->Lc, 1);
             switch (mode) {
-            case QWAIT_GOOD:
-                flag = RQUEUE_R_GOOD;
-                break;
-            case QWAIT_OK:
-                flag = RQUEUE_R_OK;
-                break;
-            case QWAIT_ANY:
-                break;
-            default:
-                // ANY
-                break;
+                case QWAIT_GOOD:
+                    flag = RQUEUE_R_GOOD;
+                    break;
+                case QWAIT_OK:
+                    flag = RQUEUE_R_OK;
+                    break;
+                case QWAIT_ANY:
+                    break;
+                default:
+                    // ANY
+                    break;
             }
 
             // if second result return shortcut status code
@@ -1179,8 +1147,7 @@ int mcp_process_rqueue_return(mcp_rcontext_t *rctx, int handle, mcp_resp_t *res)
 }
 
 // specific function for queue-based returns.
-static void proxy_return_rqu_cb(io_pending_t *pending)
-{
+static void proxy_return_rqu_cb(io_pending_t *pending) {
     io_pending_proxy_t *p = (io_pending_proxy_t *)pending;
     mcp_rcontext_t *rctx = p->rctx;
 
@@ -1214,8 +1181,7 @@ static void proxy_return_rqu_cb(io_pending_t *pending)
     do_cache_free(p->thread->io_cache, p);
 }
 
-void mcp_run_rcontext_handle(mcp_rcontext_t *rctx, int handle)
-{
+void mcp_run_rcontext_handle(mcp_rcontext_t *rctx, int handle) {
     struct mcp_rqueue_s *rqu = NULL;
     rqu = &rctx->qslots[handle];
 
@@ -1223,8 +1189,7 @@ void mcp_run_rcontext_handle(mcp_rcontext_t *rctx, int handle)
         rqu->state = RQUEUE_ACTIVE;
         if (rqu->obj_type == RQUEUE_TYPE_POOL) {
             mcp_request_t *rq = rqu->rq;
-            mcp_backend_t *be =
-                mcplib_pool_proxy_call_helper(rqu->obj, MCP_PARSER_KEY(rq->pr), rq->pr.klen);
+            mcp_backend_t *be = mcplib_pool_proxy_call_helper(rqu->obj, MCP_PARSER_KEY(rq->pr), rq->pr.klen);
 
             mcp_set_resobj(rqu->res_obj, rq, be, rctx->fgen->thread);
             io_pending_proxy_t *p = mcp_queue_rctx_io(rctx, rq, be, rqu->res_obj);
@@ -1277,7 +1242,7 @@ void mcp_run_rcontext_handle(mcp_rcontext_t *rctx, int handle)
             rctx->pending_reqs++;
             mcp_start_subrctx(subrctx);
         } else {
-            assert(1 == 0);
+            assert(1==0);
         }
     } else if (rqu->state == RQUEUE_COMPLETE && rctx->wait_count) {
         // The slot was previously completed from an earlier dispatch, but we
@@ -1286,8 +1251,7 @@ void mcp_run_rcontext_handle(mcp_rcontext_t *rctx, int handle)
     }
 }
 
-static inline void _mcplib_set_rctx_alarm(lua_State *L, mcp_rcontext_t *rctx, int arg)
-{
+static inline void _mcplib_set_rctx_alarm(lua_State *L, mcp_rcontext_t *rctx, int arg) {
     int isnum = 0;
     lua_Number secondsf = lua_tonumberx(L, arg, &isnum);
     if (!isnum) {
@@ -1296,8 +1260,8 @@ static inline void _mcplib_set_rctx_alarm(lua_State *L, mcp_rcontext_t *rctx, in
     }
     int pending = event_pending(&rctx->timeout_event, EV_TIMEOUT, NULL);
     if ((pending & (EV_TIMEOUT)) == 0) {
-        struct timeval tv = {.tv_sec = 0, .tv_usec = 0};
-        lua_Integer secondsi = (lua_Integer)secondsf;
+        struct timeval tv = { .tv_sec = 0, .tv_usec = 0 };
+        lua_Integer secondsi = (lua_Integer) secondsf;
         lua_Number subseconds = secondsf - secondsi;
 
         tv.tv_sec = secondsi;
@@ -1309,8 +1273,7 @@ static inline void _mcplib_set_rctx_alarm(lua_State *L, mcp_rcontext_t *rctx, in
 // TODO: one more function to wait on a list of handles? to queue and wait on
 // a list of handles? expand wait_cond()
 
-static inline int _mcplib_rcontext_wait_prep(lua_State *L, mcp_rcontext_t *rctx, int argc)
-{
+static inline int _mcplib_rcontext_wait_prep(lua_State *L, mcp_rcontext_t *rctx, int argc) {
     int mode = QWAIT_ANY;
     int wait = 0;
 
@@ -1336,14 +1299,14 @@ static inline int _mcplib_rcontext_wait_prep(lua_State *L, mcp_rcontext_t *rctx,
     }
 
     switch (mode) {
-    case QWAIT_ANY:
-    case QWAIT_OK:
-    case QWAIT_GOOD:
-    case QWAIT_FASTGOOD:
-        break;
-    default:
-        proxy_lua_error(L, "invalid mode sent to wait_cond");
-        return 0;
+        case QWAIT_ANY:
+        case QWAIT_OK:
+        case QWAIT_GOOD:
+        case QWAIT_FASTGOOD:
+            break;
+        default:
+            proxy_lua_error(L, "invalid mode sent to wait_cond");
+            return 0;
     }
 
     rctx->wait_count = wait;
@@ -1354,8 +1317,7 @@ static inline int _mcplib_rcontext_wait_prep(lua_State *L, mcp_rcontext_t *rctx,
 }
 
 // takes num, filter mode
-int mcplib_rcontext_wait_cond(lua_State *L)
-{
+int mcplib_rcontext_wait_cond(lua_State *L) {
     int argc = lua_gettop(L);
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
 
@@ -1377,8 +1339,7 @@ int mcplib_rcontext_wait_cond(lua_State *L)
     return lua_yield(L, 1);
 }
 
-int mcplib_rcontext_enqueue_and_wait(lua_State *L)
-{
+int mcplib_rcontext_enqueue_and_wait(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     mcp_request_t *rq = luaL_checkudata(L, 2, "mcp.request");
     int isnum = 0;
@@ -1416,8 +1377,7 @@ int mcplib_rcontext_enqueue_and_wait(lua_State *L)
     return lua_yield(L, 1);
 }
 
-int mcplib_rcontext_wait_handle(lua_State *L)
-{
+int mcplib_rcontext_wait_handle(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     int isnum = 0;
     int handle = lua_tointegerx(L, 2, &isnum);
@@ -1451,8 +1411,7 @@ int mcplib_rcontext_wait_handle(lua_State *L)
     return lua_yield(L, 1);
 }
 
-int mcplib_rcontext_sleep(lua_State *L)
-{
+int mcplib_rcontext_sleep(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     if (rctx->wait_mode != QWAIT_IDLE) {
         proxy_lua_error(L, "sleep: cannot call while already in wait mode");
@@ -1466,8 +1425,7 @@ int mcplib_rcontext_sleep(lua_State *L)
     return lua_yield(L, 1);
 }
 
-static inline struct mcp_rqueue_s *_mcplib_rcontext_checkhandle(lua_State *L)
-{
+static inline struct mcp_rqueue_s *_mcplib_rcontext_checkhandle(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     int isnum = 0;
     int handle = lua_tointegerx(L, 2, &isnum);
@@ -1480,8 +1438,7 @@ static inline struct mcp_rqueue_s *_mcplib_rcontext_checkhandle(lua_State *L)
     return rqu;
 }
 
-int mcplib_rcontext_res_good(lua_State *L)
-{
+int mcplib_rcontext_res_good(lua_State *L) {
     struct mcp_rqueue_s *rqu = _mcplib_rcontext_checkhandle(L);
     if (rqu->flags & RQUEUE_R_GOOD) {
         lua_rawgeti(L, LUA_REGISTRYINDEX, rqu->res_ref);
@@ -1491,10 +1448,9 @@ int mcplib_rcontext_res_good(lua_State *L)
     return 1;
 }
 
-int mcplib_rcontext_res_ok(lua_State *L)
-{
+int mcplib_rcontext_res_ok(lua_State *L) {
     struct mcp_rqueue_s *rqu = _mcplib_rcontext_checkhandle(L);
-    if (rqu->flags & (RQUEUE_R_OK | RQUEUE_R_GOOD)) {
+    if (rqu->flags & (RQUEUE_R_OK|RQUEUE_R_GOOD)) {
         lua_rawgeti(L, LUA_REGISTRYINDEX, rqu->res_ref);
     } else {
         lua_pushnil(L);
@@ -1502,10 +1458,9 @@ int mcplib_rcontext_res_ok(lua_State *L)
     return 1;
 }
 
-int mcplib_rcontext_res_any(lua_State *L)
-{
+int mcplib_rcontext_res_any(lua_State *L) {
     struct mcp_rqueue_s *rqu = _mcplib_rcontext_checkhandle(L);
-    if (rqu->flags & (RQUEUE_R_ANY | RQUEUE_R_OK | RQUEUE_R_GOOD)) {
+    if (rqu->flags & (RQUEUE_R_ANY|RQUEUE_R_OK|RQUEUE_R_GOOD)) {
         lua_rawgeti(L, LUA_REGISTRYINDEX, rqu->res_ref);
     } else {
         // Shouldn't be possible to get here, unless you're asking about a
@@ -1516,13 +1471,12 @@ int mcplib_rcontext_res_any(lua_State *L)
 }
 
 // returns res, RES_GOOD|OK|ANY
-int mcplib_rcontext_result(lua_State *L)
-{
+int mcplib_rcontext_result(lua_State *L) {
     struct mcp_rqueue_s *rqu = _mcplib_rcontext_checkhandle(L);
-    if (rqu->flags & (RQUEUE_R_ANY | RQUEUE_R_OK | RQUEUE_R_GOOD)) {
+    if (rqu->flags & (RQUEUE_R_ANY|RQUEUE_R_OK|RQUEUE_R_GOOD)) {
         lua_rawgeti(L, LUA_REGISTRYINDEX, rqu->res_ref);
         // mask away any other queue flags.
-        lua_pushinteger(L, rqu->flags & (RQUEUE_R_ANY | RQUEUE_R_OK | RQUEUE_R_GOOD));
+        lua_pushinteger(L, rqu->flags & (RQUEUE_R_ANY|RQUEUE_R_OK|RQUEUE_R_GOOD));
     } else {
         lua_pushnil(L);
         lua_pushnil(L);
@@ -1534,8 +1488,7 @@ int mcplib_rcontext_result(lua_State *L)
 // arg must be an array table.
 // returns res, GOOD|OK|ANY
 // tries to find a result in that order.
-int mcplib_rcontext_best_result(lua_State *L)
-{
+int mcplib_rcontext_best_result(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
 
     if (lua_istable(L, 2)) {
@@ -1543,7 +1496,7 @@ int mcplib_rcontext_best_result(lua_State *L)
         int final_flag = -1;
         unsigned int len = lua_rawlen(L, 2);
         for (int x = 0; x < len; x++) {
-            lua_rawgeti(L, 2, x + 1);
+            lua_rawgeti(L, 2, x+1);
             int handle = lua_tointeger(L, 3);
             lua_pop(L, 1);
 
@@ -1569,7 +1522,7 @@ int mcplib_rcontext_best_result(lua_State *L)
         if (final_handle != -1) {
             struct mcp_rqueue_s *rqu = &rctx->qslots[final_handle];
             lua_rawgeti(L, LUA_REGISTRYINDEX, rqu->res_ref);
-            lua_pushinteger(L, rqu->flags & (RQUEUE_R_ANY | RQUEUE_R_OK | RQUEUE_R_GOOD));
+            lua_pushinteger(L, rqu->flags & (RQUEUE_R_ANY|RQUEUE_R_OK|RQUEUE_R_GOOD));
         } else {
             lua_pushnil(L);
             lua_pushnil(L);
@@ -1584,8 +1537,7 @@ int mcplib_rcontext_best_result(lua_State *L)
 // returns res, ANY|OK|GOOD
 // tries to find a result in that order.
 // TODO: test with incomplete requests? not sure what the data looks like.
-int mcplib_rcontext_worst_result(lua_State *L)
-{
+int mcplib_rcontext_worst_result(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
 
     if (lua_istable(L, 2)) {
@@ -1593,7 +1545,7 @@ int mcplib_rcontext_worst_result(lua_State *L)
         int final_flags = 0;
         unsigned int len = lua_rawlen(L, 2);
         for (int x = 0; x < len; x++) {
-            lua_rawgeti(L, 2, x + 1);
+            lua_rawgeti(L, 2, x+1);
             int handle = lua_tointeger(L, 3);
             lua_pop(L, 1);
 
@@ -1614,7 +1566,7 @@ int mcplib_rcontext_worst_result(lua_State *L)
         if (final_handle != -1) {
             struct mcp_rqueue_s *rqu = &rctx->qslots[final_handle];
             lua_rawgeti(L, LUA_REGISTRYINDEX, rqu->res_ref);
-            lua_pushinteger(L, rqu->flags & (RQUEUE_R_ANY | RQUEUE_R_OK | RQUEUE_R_GOOD));
+            lua_pushinteger(L, rqu->flags & (RQUEUE_R_ANY|RQUEUE_R_OK|RQUEUE_R_GOOD));
         } else {
             lua_pushnil(L);
             lua_pushnil(L);
@@ -1625,16 +1577,14 @@ int mcplib_rcontext_worst_result(lua_State *L)
     return 2;
 }
 
-int mcplib_rcontext_cfd(lua_State *L)
-{
+int mcplib_rcontext_cfd(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     lua_pushinteger(L, rctx->conn_fd);
     return 1;
 }
 
 // Must not call this if rctx has returned result to client already.
-int mcplib_rcontext_tls_peer_cn(lua_State *L)
-{
+int mcplib_rcontext_tls_peer_cn(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     if (!rctx->c) {
         lua_pushnil(L);
@@ -1656,8 +1606,7 @@ int mcplib_rcontext_tls_peer_cn(lua_State *L)
 }
 
 // call with uobj on top of stack
-static void _mcplib_rcontext_ref_uobj(lua_State *L, mcp_rcontext_t *rctx, void *obj, int otype)
-{
+static void _mcplib_rcontext_ref_uobj(lua_State *L, mcp_rcontext_t *rctx, void *obj, int otype) {
     lua_pushvalue(L, -1); // dupe rq for the rqueue slot
     struct mcp_rqueue_s *rqu = &rctx->qslots[rctx->fgen->max_queues + rctx->uobj_count];
     rctx->uobj_count++;
@@ -1669,8 +1618,7 @@ static void _mcplib_rcontext_ref_uobj(lua_State *L, mcp_rcontext_t *rctx, void *
 
 // Creates request object that's tracked by request context so we can call
 // cleanup routines post-run.
-int mcplib_rcontext_request_new(lua_State *L)
-{
+int mcplib_rcontext_request_new(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     if (rctx->uobj_count == rctx->fgen->uobj_queues) {
         proxy_lua_error(L, "rctx request new: object count limit reached");
@@ -1685,8 +1633,7 @@ int mcplib_rcontext_request_new(lua_State *L)
     return 1;
 }
 
-int mcplib_rcontext_response_new(lua_State *L)
-{
+int mcplib_rcontext_response_new(lua_State *L) {
     mcp_rcontext_t *rctx = lua_touserdata(L, 1);
     if (rctx->uobj_count == rctx->fgen->uobj_queues) {
         proxy_lua_error(L, "rctx request new: object count limit reached");
@@ -1703,8 +1650,7 @@ int mcplib_rcontext_response_new(lua_State *L)
 }
 
 // the supplied handle must be valid.
-void mcp_rcontext_push_rqu_res(lua_State *L, mcp_rcontext_t *rctx, int handle)
-{
+void mcp_rcontext_push_rqu_res(lua_State *L, mcp_rcontext_t *rctx, int handle) {
     struct mcp_rqueue_s *rqu = &rctx->qslots[handle];
     lua_rawgeti(L, LUA_REGISTRYINDEX, rqu->res_ref);
 }
@@ -1727,9 +1673,7 @@ void mcp_rcontext_push_rqu_res(lua_State *L, mcp_rcontext_t *rctx, int handle)
  * structs rather than be its own object, like I initially wanted.
  */
 
-static inline const char *_mcp_router_shortsep(const char *key, const int klen, const char needle,
-                                               size_t *len)
-{
+static inline const char *_mcp_router_shortsep(const char *key, const int klen, const char needle, size_t *len) {
     const char *end = NULL;
     const char *lookup = NULL;
 
@@ -1747,9 +1691,7 @@ static inline const char *_mcp_router_shortsep(const char *key, const int klen, 
 // we take some liberties here because we know needle and key can't be zero
 // this isn't the most hyper optimized search but prefixes and separators
 // should both be short.
-static inline const char *_mcp_router_longsep(const char *key, const int klen, const char *needle,
-                                              size_t *len)
-{
+static inline const char *_mcp_router_longsep(const char *key, const int klen, const char *needle, size_t *len) {
     const char *end = NULL;
     const char *lookup = key;
     size_t nlen = strlen(needle);
@@ -1775,42 +1717,36 @@ static inline const char *_mcp_router_longsep(const char *key, const int klen, c
     return lookup;
 }
 
-static inline const char *_mcp_router_anchorsm(const char *key, const int klen, const char *needle,
-                                               size_t *len)
-{
+static inline const char *_mcp_router_anchorsm(const char *key, const int klen, const char *needle, size_t *len) {
     // check the first byte anchor.
     if (key[0] != needle[0]) {
         return NULL;
     }
 
     // rest is same as shortsep.
-    return _mcp_router_shortsep(key + 1, klen - 1, needle[1], len);
+    return _mcp_router_shortsep(key+1, klen-1, needle[1], len);
 }
 
-static inline const char *_mcp_router_anchorbig(const char *key, const int klen,
-                                                const struct mcp_router_long_s *conf, size_t *len)
-{
+static inline const char *_mcp_router_anchorbig(const char *key, const int klen, const struct mcp_router_long_s *conf, size_t *len) {
     // check long anchored prefix.
     size_t slen = strlen(conf->start);
     // check for start len+2 to avoid sending a zero byte haystack to longsep
-    if (slen + 2 > klen || memcmp(key, conf->start, slen) != 0) {
+    if (slen+2 > klen || memcmp(key, conf->start, slen) != 0) {
         return NULL;
     }
 
     // rest is same as longsep
-    return _mcp_router_longsep(key + slen, klen - slen, conf->stop, len);
+    return _mcp_router_longsep(key+slen, klen-slen, conf->stop, len);
 }
 
-static inline mcp_funcgen_t *_mcp_funcgen_route_fallback(struct mcp_funcgen_router *fr, int cmd)
-{
+static inline mcp_funcgen_t *_mcp_funcgen_route_fallback(struct mcp_funcgen_router *fr, int cmd) {
     if (fr->cmap[cmd]) {
         return fr->cmap[cmd];
     }
     return fr->def_fgen;
 }
 
-static mcp_funcgen_t *mcp_funcgen_route(lua_State *L, mcp_funcgen_t *fgen, mcp_parser_t *pr)
-{
+static mcp_funcgen_t *mcp_funcgen_route(lua_State *L, mcp_funcgen_t *fgen, mcp_parser_t *pr) {
     struct mcp_funcgen_router *fr = (struct mcp_funcgen_router *)fgen;
     if (pr->klen == 0) {
         return NULL;
@@ -1818,25 +1754,25 @@ static mcp_funcgen_t *mcp_funcgen_route(lua_State *L, mcp_funcgen_t *fgen, mcp_p
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     const char *lookup = NULL;
     size_t lookuplen = 0;
-    switch (fr->type) {
-    case FGEN_ROUTER_NONE:
-        break;
-    case FGEN_ROUTER_CMDMAP:
-        // short circuit if all we can do is cmap and default.
-        return _mcp_funcgen_route_fallback(fr, pr->command);
-        break;
-    case FGEN_ROUTER_SHORTSEP:
-        lookup = _mcp_router_shortsep(key, pr->klen, fr->conf.sep, &lookuplen);
-        break;
-    case FGEN_ROUTER_LONGSEP:
-        lookup = _mcp_router_longsep(key, pr->klen, fr->conf.lsep, &lookuplen);
-        break;
-    case FGEN_ROUTER_ANCHORSM:
-        lookup = _mcp_router_anchorsm(key, pr->klen, fr->conf.anchorsm, &lookuplen);
-        break;
-    case FGEN_ROUTER_ANCHORBIG:
-        lookup = _mcp_router_anchorbig(key, pr->klen, &fr->conf.big, &lookuplen);
-        break;
+    switch(fr->type) {
+        case FGEN_ROUTER_NONE:
+            break;
+        case FGEN_ROUTER_CMDMAP:
+            // short circuit if all we can do is cmap and default.
+            return _mcp_funcgen_route_fallback(fr, pr->command);
+            break;
+        case FGEN_ROUTER_SHORTSEP:
+            lookup = _mcp_router_shortsep(key, pr->klen, fr->conf.sep, &lookuplen);
+            break;
+        case FGEN_ROUTER_LONGSEP:
+            lookup = _mcp_router_longsep(key, pr->klen, fr->conf.lsep, &lookuplen);
+            break;
+        case FGEN_ROUTER_ANCHORSM:
+            lookup = _mcp_router_anchorsm(key, pr->klen, fr->conf.anchorsm, &lookuplen);
+            break;
+        case FGEN_ROUTER_ANCHORBIG:
+            lookup = _mcp_router_anchorbig(key, pr->klen, &fr->conf.big, &lookuplen);
+            break;
     }
 
     if (lookuplen == 0) {
@@ -1884,8 +1820,7 @@ static mcp_funcgen_t *mcp_funcgen_route(lua_State *L, mcp_funcgen_t *fgen, mcp_p
 }
 
 // called from mcp_funcgen_cleanup if necessary.
-static int mcp_funcgen_router_cleanup(lua_State *L, mcp_funcgen_t *fgen)
-{
+static int mcp_funcgen_router_cleanup(lua_State *L, mcp_funcgen_t *fgen) {
     struct mcp_funcgen_router *fr = (struct mcp_funcgen_router *)fgen;
     if (fr->map_ref) {
         lua_rawgeti(L, LUA_REGISTRYINDEX, fr->map_ref);
@@ -1935,8 +1870,7 @@ static int mcp_funcgen_router_cleanup(lua_State *L, mcp_funcgen_t *fgen)
 // Note: the string should be safe to use after popping it here, because we
 // were fetching it from a table, but I might consider copying it into a
 // buffer from the caller first.
-static const char *_mcplib_router_new_check(lua_State *L, const char *arg, size_t *len)
-{
+static const char *_mcplib_router_new_check(lua_State *L, const char *arg, size_t *len) {
     int type = lua_getfield(L, 1, arg);
     if (type == LUA_TSTRING) {
         const char *sep = lua_tolstring(L, -1, len);
@@ -1953,8 +1887,7 @@ static const char *_mcplib_router_new_check(lua_State *L, const char *arg, size_
     return NULL;
 }
 
-static void _mcplib_router_new_cmapcheck(lua_State *L)
-{
+static void _mcplib_router_new_cmapcheck(lua_State *L) {
     int tidx = lua_absindex(L, -1);
     lua_pushnil(L); // init next table key.
     while (lua_next(L, tidx) != 0) {
@@ -1970,8 +1903,7 @@ static void _mcplib_router_new_cmapcheck(lua_State *L)
     }
 }
 
-static size_t _mcplib_router_new_mapcheck(lua_State *L)
-{
+static size_t _mcplib_router_new_mapcheck(lua_State *L) {
     size_t route_count = 0;
     if (!lua_istable(L, -1)) {
         proxy_lua_error(L, "Must pass a table to map argument of router_new");
@@ -1996,8 +1928,7 @@ static size_t _mcplib_router_new_mapcheck(lua_State *L)
 }
 
 // reads the configuration for the router based on the mode.
-static void _mcplib_router_new_mode(lua_State *L, struct mcp_funcgen_router *fr)
-{
+static void _mcplib_router_new_mode(lua_State *L, struct mcp_funcgen_router *fr) {
     const char *type = lua_tostring(L, -1);
     size_t len = 0;
     const char *sep = NULL;
@@ -2048,8 +1979,7 @@ static void _mcplib_router_new_mode(lua_State *L, struct mcp_funcgen_router *fr)
 }
 
 // FIXME: error if map or cmap not passed in?
-int mcplib_router_new(lua_State *L)
-{
+int mcplib_router_new(lua_State *L) {
     struct mcp_funcgen_router fr = {0};
     size_t route_count = 0;
     bool has_map = false;
@@ -2116,7 +2046,7 @@ int mcplib_router_new(lua_State *L)
     if (has_map) {
         // walk map table again, funcgen_ref everyone.
         lua_createtable(L, 0, route_count);
-        lua_pushvalue(L, -1);                             // dupe table ref for a moment.
+        lua_pushvalue(L, -1); // dupe table ref for a moment.
         router->map_ref = luaL_ref(L, LUA_REGISTRYINDEX); // pops extra map
 
         int mymap = lua_absindex(L, -1);
@@ -2129,7 +2059,7 @@ int mcplib_router_new(lua_State *L)
             int type = lua_type(L, -1);
             if (type == LUA_TUSERDATA) {
                 // first lets reference the function generator.
-                lua_pushvalue(L, -1);     // duplicate value.
+                lua_pushvalue(L, -1); // duplicate value.
                 mcp_funcgen_reference(L); // pops the funcgen after referencing.
 
                 // duplicate key.
@@ -2142,23 +2072,23 @@ int mcplib_router_new(lua_State *L)
                 int tidx = lua_absindex(L, -1); // idx of our command map table.
                 lua_createtable(L, CMD_END_STORAGE, 0);
                 int midx = lua_absindex(L, -1); // idx of our new command map.
-                lua_pushnil(L);                 // seed the iterator
+                lua_pushnil(L); // seed the iterator
                 while (lua_next(L, tidx) != 0) {
-                    lua_pushvalue(L, -1);     // duplicate value.
+                    lua_pushvalue(L, -1); // duplicate value.
                     mcp_funcgen_reference(L); // pop funcgen.
 
                     lua_pushvalue(L, -2); // dupe key.
-                    lua_insert(L, -2);    // move key down one.
-                    lua_rawset(L, midx);  // set to new map table.
+                    lua_insert(L, -2); // move key down one.
+                    lua_rawset(L, midx); // set to new map table.
                 }
 
                 // -1: new command map
                 // -2: input command map
                 // -3: key
                 lua_pushvalue(L, -3); // dupe key
-                lua_insert(L, -2);    // move key down below new cmd map
+                lua_insert(L, -2); // move key down below new cmd map
                 lua_rawset(L, mymap); // pop key, new map into main map.
-                lua_pop(L, 1);        // drop input table.
+                lua_pop(L, 1); // drop input table.
             }
         }
 
@@ -2168,7 +2098,7 @@ int mcplib_router_new(lua_State *L)
     // process a command map directly into our internal table.
     if (lua_getfield(L, 1, "cmap") != LUA_TNIL) {
         int tidx = lua_absindex(L, -1); // idx of our command map table.
-        lua_pushnil(L);                 // seed the iterator
+        lua_pushnil(L); // seed the iterator
         while (lua_next(L, tidx) != 0) {
             int cmd = lua_tointeger(L, -2);
             mcp_funcgen_t *cfgen = lua_touserdata(L, -1);

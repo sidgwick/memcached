@@ -6,10 +6,7 @@ struct slab_rebal_thread *start_slab_maintenance_thread(void *storage);
 void stop_slab_maintenance_thread(struct slab_rebal_thread *t);
 
 enum reassign_result_type {
-    REASSIGN_OK = 0,
-    REASSIGN_RUNNING,
-    REASSIGN_BADCLASS,
-    REASSIGN_NOSPARE,
+    REASSIGN_OK=0, REASSIGN_RUNNING, REASSIGN_BADCLASS, REASSIGN_NOSPARE,
     REASSIGN_SRC_DST_SAME
 };
 

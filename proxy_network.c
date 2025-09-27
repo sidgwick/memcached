@@ -22,22 +22,24 @@ enum proxy_be_failures {
     P_BE_FAIL_INVALIDPROTOCOL,
 };
 
-const char *proxy_be_failure_text[] = {[P_BE_FAIL_TIMEOUT] = "timeout",
-                                       [P_BE_FAIL_DISCONNECTED] = "disconnected",
-                                       [P_BE_FAIL_CONNECTING] = "connecting",
-                                       [P_BE_FAIL_CONNTIMEOUT] = "conntimeout",
-                                       [P_BE_FAIL_READVALIDATE] = "readvalidate",
-                                       [P_BE_FAIL_BADVALIDATE] = "badvalidate",
-                                       [P_BE_FAIL_WRITING] = "writing",
-                                       [P_BE_FAIL_READING] = "reading",
-                                       [P_BE_FAIL_PARSING] = "parsing",
-                                       [P_BE_FAIL_CLOSED] = "closedsock",
-                                       [P_BE_FAIL_UNHANDLEDRES] = "unhandledres",
-                                       [P_BE_FAIL_OOM] = "outofmemory",
-                                       [P_BE_FAIL_ENDSYNC] = "missingend",
-                                       [P_BE_FAIL_TRAILINGDATA] = "trailingdata",
-                                       [P_BE_FAIL_INVALIDPROTOCOL] = "invalidprotocol",
-                                       NULL};
+const char *proxy_be_failure_text[] = {
+    [P_BE_FAIL_TIMEOUT] = "timeout",
+    [P_BE_FAIL_DISCONNECTED] = "disconnected",
+    [P_BE_FAIL_CONNECTING] = "connecting",
+    [P_BE_FAIL_CONNTIMEOUT] = "conntimeout",
+    [P_BE_FAIL_READVALIDATE] = "readvalidate",
+    [P_BE_FAIL_BADVALIDATE] = "badvalidate",
+    [P_BE_FAIL_WRITING] = "writing",
+    [P_BE_FAIL_READING] = "reading",
+    [P_BE_FAIL_PARSING] = "parsing",
+    [P_BE_FAIL_CLOSED] = "closedsock",
+    [P_BE_FAIL_UNHANDLEDRES] = "unhandledres",
+    [P_BE_FAIL_OOM] = "outofmemory",
+    [P_BE_FAIL_ENDSYNC] = "missingend",
+    [P_BE_FAIL_TRAILINGDATA] = "trailingdata",
+    [P_BE_FAIL_INVALIDPROTOCOL] = "invalidprotocol",
+    NULL
+};
 
 static void proxy_backend_handler(const int fd, const short which, void *arg);
 static void proxy_backend_tls_handler(const int fd, const short which, void *arg);
@@ -45,15 +47,13 @@ static void proxy_beconn_handler(const int fd, const short which, void *arg);
 static void proxy_beconn_tls_handler(const int fd, const short which, void *arg);
 static void proxy_event_handler(evutil_socket_t fd, short which, void *arg);
 static void proxy_event_beconn(evutil_socket_t fd, short which, void *arg);
-static int _prep_pending_write(struct mcp_backendconn_s *be, int *count, int *bytes,
-                               bool *iov_limit);
+static int _prep_pending_write(struct mcp_backendconn_s *be, int *count, int *bytes, bool *iov_limit);
 static void _post_pending_write(struct mcp_backendconn_s *be, ssize_t sent);
 static int _flush_pending_write(struct mcp_backendconn_s *be);
 static int _flush_pending_tls_write(struct mcp_backendconn_s *be);
 static void _cleanup_backend(mcp_backend_t *be);
 static void _reset_bad_backend(struct mcp_backendconn_s *be, enum proxy_be_failures err);
-static void _set_main_event(struct mcp_backendconn_s *be, struct event_base *base, int flags,
-                            struct timeval *t, event_callback_fn callback);
+static void _set_main_event(struct mcp_backendconn_s *be, struct event_base *base, int flags, struct timeval *t, event_callback_fn callback);
 static void _stop_main_event(struct mcp_backendconn_s *be);
 static void _start_write_event(struct mcp_backendconn_s *be);
 static void _stop_write_event(struct mcp_backendconn_s *be);
@@ -65,8 +65,7 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be);
 
 // TODO (v3): doing an inline syscall here, not ideal for uring mode.
 // leaving for now since this should be extremely uncommon.
-static int _beconn_send_validate(struct mcp_backendconn_s *be)
-{
+static int _beconn_send_validate(struct mcp_backendconn_s *be) {
     const char *str = "version\r\n";
     const ssize_t len = strlen(str);
 
@@ -85,21 +84,18 @@ static int _beconn_send_validate(struct mcp_backendconn_s *be)
     return 1;
 }
 
-static int _proxy_beconn_checkconnect(struct mcp_backendconn_s *be)
-{
+static int _proxy_beconn_checkconnect(struct mcp_backendconn_s *be) {
     int err = 0;
     // We were connecting, now ensure we're properly connected.
     if (mcmc_check_nonblock_connect(be->client, &err) != MCMC_OK) {
-        P_DEBUG("%s: backend failed to connect (%s:%s)\n", __func__, be->be_parent->name,
-                be->be_parent->port);
+        P_DEBUG("%s: backend failed to connect (%s:%s)\n", __func__, be->be_parent->name, be->be_parent->port);
         // kick the bad backend, clear the queue, retry later.
         // FIXME (v2): if a connect fails, anything currently in the queue
         // should be safe to hold up until their timeout.
         _reset_bad_backend(be, P_BE_FAIL_CONNECTING);
         return -1;
     }
-    P_DEBUG("%s: backend connected [fd: %d] (%s:%s)\n", __func__, mcmc_fd(be->client),
-            be->be_parent->name, be->be_parent->port);
+    P_DEBUG("%s: backend connected [fd: %d] (%s:%s)\n", __func__, mcmc_fd(be->client), be->be_parent->name, be->be_parent->port);
     be->connecting = false;
     be->state = mcp_backend_read;
 
@@ -114,8 +110,7 @@ static int _proxy_beconn_checkconnect(struct mcp_backendconn_s *be)
 
 // Use a simple heuristic to choose a backend connection socket out of a list
 // of sockets.
-struct mcp_backendconn_s *proxy_choose_beconn(mcp_backend_t *be)
-{
+struct mcp_backendconn_s *proxy_choose_beconn(mcp_backend_t *be) {
     struct mcp_backendconn_s *bec = &be->be[0];
     if (be->conncount != 1) {
         int depth = INT_MAX;
@@ -144,8 +139,7 @@ struct mcp_backendconn_s *proxy_choose_beconn(mcp_backend_t *be)
     return bec;
 }
 
-static void _proxy_event_handler_dequeue(proxy_event_thread_t *t)
-{
+static void _proxy_event_handler_dequeue(proxy_event_thread_t *t) {
     iop_head_t head;
 
     STAILQ_INIT(&head);
@@ -176,8 +170,7 @@ static void _proxy_event_handler_dequeue(proxy_event_thread_t *t)
     }
 }
 
-static void _cleanup_backend(mcp_backend_t *be)
-{
+static void _cleanup_backend(mcp_backend_t *be) {
     if (be->use_logging) {
         if (be->logging.detail) {
             free(be->logging.detail);
@@ -189,11 +182,11 @@ static void _cleanup_backend(mcp_backend_t *be)
         struct mcp_backendconn_s *bec = &be->be[x];
         // remove any pending events.
         if (!be->tunables.down) {
-            int pending = event_pending(&bec->main_event, EV_READ | EV_WRITE | EV_TIMEOUT, NULL);
+            int pending = event_pending(&bec->main_event, EV_READ|EV_WRITE|EV_TIMEOUT, NULL);
             if (pending != 0) {
                 event_del(&bec->main_event); // an error to call event_del() without event.
             }
-            pending = event_pending(&bec->write_event, EV_READ | EV_WRITE | EV_TIMEOUT, NULL);
+            pending = event_pending(&bec->write_event, EV_READ|EV_WRITE|EV_TIMEOUT, NULL);
             if (pending != 0) {
                 event_del(&bec->write_event); // an error to call event_del() without event.
             }
@@ -211,7 +204,7 @@ static void _cleanup_backend(mcp_backend_t *be)
 
             if (bec->bad) {
                 mcp_sharedvm_delta(bec->event_thread->ctx, SHAREDVM_BACKEND_IDX,
-                                   bec->be_parent->label, -1);
+                    bec->be_parent->label, -1);
             }
         }
         // - free be->client
@@ -223,8 +216,7 @@ static void _cleanup_backend(mcp_backend_t *be)
     free(be);
 }
 
-static void _setup_backend(mcp_backend_t *be)
-{
+static void _setup_backend(mcp_backend_t *be) {
     for (int x = 0; x < be->conncount; x++) {
         struct mcp_backendconn_s *bec = &be->be[x];
         if (be->tunables.down) {
@@ -243,12 +235,9 @@ static void _setup_backend(mcp_backend_t *be)
             _beconn_handler = &proxy_beconn_tls_handler;
             _backend_handler = &proxy_backend_tls_handler;
         }
-        event_assign(&bec->main_event, bec->event_thread->base, mcmc_fd(bec->client),
-                     EV_WRITE | EV_TIMEOUT, _beconn_handler, bec);
-        event_assign(&bec->write_event, bec->event_thread->base, mcmc_fd(bec->client),
-                     EV_WRITE | EV_TIMEOUT, _backend_handler, bec);
-        event_assign(&bec->timeout_event, bec->event_thread->base, -1, EV_TIMEOUT, _backend_handler,
-                     bec);
+        event_assign(&bec->main_event, bec->event_thread->base, mcmc_fd(bec->client), EV_WRITE|EV_TIMEOUT, _beconn_handler, bec);
+        event_assign(&bec->write_event, bec->event_thread->base, mcmc_fd(bec->client), EV_WRITE|EV_TIMEOUT, _backend_handler, bec);
+        event_assign(&bec->timeout_event, bec->event_thread->base, -1, EV_TIMEOUT, _backend_handler, bec);
 
         if (status == MCMC_CONNECTING || status == MCMC_CONNECTED) {
             // if we're already connected for some reason, still push it
@@ -266,8 +255,7 @@ static void _setup_backend(mcp_backend_t *be)
 
 // event handler for injecting backends for processing
 // currently just for initiating connections the first time.
-static void proxy_event_beconn(evutil_socket_t fd, short which, void *arg)
-{
+static void proxy_event_beconn(evutil_socket_t fd, short which, void *arg) {
     proxy_event_thread_t *t = arg;
 
 #ifdef USE_EVENTFD
@@ -314,11 +302,9 @@ static void proxy_event_beconn(evutil_socket_t fd, short which, void *arg)
     }
 }
 
-static void _proxy_flush_backend_queue(mcp_backend_t *be)
-{
+static void _proxy_flush_backend_queue(mcp_backend_t *be) {
     io_pending_proxy_t *io = NULL;
-    P_DEBUG("%s: fast failing request to bad backend (%s:%s) depth: %d\n", __func__, be->name,
-            be->port, be->depth);
+    P_DEBUG("%s: fast failing request to bad backend (%s:%s) depth: %d\n", __func__, be->name, be->port, be->depth);
 
     while (!STAILQ_EMPTY(&be->iop_head)) {
         io = (io_pending_proxy_t *)STAILQ_FIRST(&be->iop_head);
@@ -332,11 +318,9 @@ static void _proxy_flush_backend_queue(mcp_backend_t *be)
     }
 }
 
-void proxy_run_backend_queue(be_head_t *head)
-{
+void proxy_run_backend_queue(be_head_t *head) {
     mcp_backend_t *be;
-    STAILQ_FOREACH(be, head, be_next)
-    {
+    STAILQ_FOREACH(be, head, be_next) {
         be->stacked = false;
         int flags = 0;
         struct mcp_backendconn_s *bec = proxy_choose_beconn(be);
@@ -377,13 +361,13 @@ void proxy_run_backend_queue(be_head_t *head)
             if (bec->pending_read) {
                 _start_timeout_event(bec);
             }
+
         }
     }
 }
 
 // event handler for executing backend requests
-static void proxy_event_handler(evutil_socket_t fd, short which, void *arg)
-{
+static void proxy_event_handler(evutil_socket_t fd, short which, void *arg) {
     proxy_event_thread_t *t = arg;
 
 #ifdef USE_EVENTFD
@@ -413,8 +397,7 @@ static void proxy_event_handler(evutil_socket_t fd, short which, void *arg)
     proxy_run_backend_queue(&t->be_head);
 }
 
-void *proxy_event_thread(void *arg)
-{
+void *proxy_event_thread(void *arg) {
     proxy_event_thread_t *t = arg;
 
     logger_create(); // TODO (v2): add logger ptr to structure
@@ -426,10 +409,8 @@ void *proxy_event_thread(void *arg)
     return NULL;
 }
 
-static void _set_main_event(struct mcp_backendconn_s *be, struct event_base *base, int flags,
-                            struct timeval *t, event_callback_fn callback)
-{
-    int pending = event_pending(&be->main_event, EV_READ | EV_WRITE | EV_TIMEOUT, NULL);
+static void _set_main_event(struct mcp_backendconn_s *be, struct event_base *base, int flags, struct timeval *t, event_callback_fn callback) {
+    int pending = event_pending(&be->main_event, EV_READ|EV_WRITE|EV_TIMEOUT, NULL);
     if (pending != 0) {
         event_del(&be->main_event); // replace existing event.
     }
@@ -439,18 +420,17 @@ static void _set_main_event(struct mcp_backendconn_s *be, struct event_base *bas
         fd = -1; // need to pass -1 to event assign if we're not operating on
                  // a connection.
     }
-    event_assign(&be->main_event, base, fd, flags, callback, be);
+    event_assign(&be->main_event, base, fd,
+            flags, callback, be);
     event_add(&be->main_event, t);
 }
 
-static void _stop_main_event(struct mcp_backendconn_s *be)
-{
+static void _stop_main_event(struct mcp_backendconn_s *be) {
     event_del(&be->main_event);
 }
 
-static void _start_write_event(struct mcp_backendconn_s *be)
-{
-    int pending = event_pending(&be->write_event, EV_WRITE | EV_TIMEOUT, NULL);
+static void _start_write_event(struct mcp_backendconn_s *be) {
+    int pending = event_pending(&be->write_event, EV_WRITE|EV_TIMEOUT, NULL);
     if (pending != 0) {
         return;
     }
@@ -458,15 +438,13 @@ static void _start_write_event(struct mcp_backendconn_s *be)
     event_add(&be->write_event, &be->tunables.read);
 }
 
-static void _stop_write_event(struct mcp_backendconn_s *be)
-{
+static void _stop_write_event(struct mcp_backendconn_s *be) {
     event_del(&be->write_event);
 }
 
 // handle the read timeouts with a side event, so we can stick with a
 // persistent listener (optimization + catch disconnects faster)
-static void _start_timeout_event(struct mcp_backendconn_s *be)
-{
+static void _start_timeout_event(struct mcp_backendconn_s *be) {
     int pending = event_pending(&be->timeout_event, EV_TIMEOUT, NULL);
     if (pending != 0) {
         return;
@@ -474,8 +452,7 @@ static void _start_timeout_event(struct mcp_backendconn_s *be)
     event_add(&be->timeout_event, &be->tunables.read);
 }
 
-static void _stop_timeout_event(struct mcp_backendconn_s *be)
-{
+static void _stop_timeout_event(struct mcp_backendconn_s *be) {
     int pending = event_pending(&be->timeout_event, EV_TIMEOUT, NULL);
     if (pending == 0) {
         return;
@@ -483,8 +460,7 @@ static void _stop_timeout_event(struct mcp_backendconn_s *be)
     event_del(&be->timeout_event);
 }
 
-static void _drive_machine_next(struct mcp_backendconn_s *be, io_pending_proxy_t *p)
-{
+static void _drive_machine_next(struct mcp_backendconn_s *be, io_pending_proxy_t *p) {
     // set the head here. when we break the head will be correct.
     assert(!STAILQ_EMPTY(&be->iop_read));
     STAILQ_REMOVE_HEAD(&be->iop_read, iop_next);
@@ -507,8 +483,7 @@ static void _drive_machine_next(struct mcp_backendconn_s *be, io_pending_proxy_t
 // NOTES:
 // - mcp_backend_read: grab req_stack_head, do things
 // read -> next, want_read -> next | read_end, etc.
-static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
-{
+static int proxy_backend_drive_machine(struct mcp_backendconn_s *be) {
     bool stop = false;
     io_pending_proxy_t *p = NULL;
     int flags = 0;
@@ -529,7 +504,7 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
     while (!stop) {
         mcp_resp_t *r;
 
-        switch (be->state) {
+    switch(be->state) {
         case mcp_backend_read:
             assert(p != NULL);
             // FIXME: remove the _read state?
@@ -550,54 +525,54 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
             // if all goes well, move to the next request.
             be->state = mcp_backend_next;
             switch (r->resp.type) {
-            case MCMC_RESP_GET:
-                // We're in GET mode. we only support one key per
-                // GET in the proxy backends, so we need to later check
-                // for an END.
-                extra_space = ENDLEN;
-                be->state = mcp_backend_read_end;
-                break;
-            case MCMC_RESP_END:
-                // this is a MISS from a GET request
-                // or final handler from a STAT request.
-                assert(r->resp.vlen == 0);
-                if (p->ascii_multiget) {
-                    // Ascii multiget hack mode; consume END's
-                    be->rbufused -= r->resp.reslen;
-                    if (be->rbufused > 0) {
-                        memmove(be->rbuf, be->rbuf + r->resp.reslen, be->rbufused);
-                    }
+                case MCMC_RESP_GET:
+                    // We're in GET mode. we only support one key per
+                    // GET in the proxy backends, so we need to later check
+                    // for an END.
+                    extra_space = ENDLEN;
+                    be->state = mcp_backend_read_end;
+                    break;
+                case MCMC_RESP_END:
+                    // this is a MISS from a GET request
+                    // or final handler from a STAT request.
+                    assert(r->resp.vlen == 0);
+                    if (p->ascii_multiget) {
+                        // Ascii multiget hack mode; consume END's
+                        be->rbufused -= r->resp.reslen;
+                        if (be->rbufused > 0) {
+                            memmove(be->rbuf, be->rbuf+r->resp.reslen, be->rbufused);
+                        }
 
-                    be->state = mcp_backend_next;
-                    continue;
-                }
-                break;
-            case MCMC_RESP_META:
-                // we can handle meta responses easily since they're self
-                // contained.
-                break;
-            case MCMC_RESP_GENERIC:
-            case MCMC_RESP_NUMERIC:
-                break;
-            case MCMC_RESP_ERRMSG: // received an error message
-                if (r->resp.code != MCMC_CODE_SERVER_ERROR) {
-                    // Non server errors are protocol errors; can't trust
-                    // the connection anymore.
-                    be->state = mcp_backend_next_close;
-                }
-                break;
-            case MCMC_RESP_FAIL:
-                P_DEBUG("%s: mcmc_read failed [%d]\n", __func__, r->status);
-                flags = P_BE_FAIL_PARSING;
-                stop = true;
-                break;
-            // TODO (v2): No-op response?
-            default:
-                P_DEBUG("%s: Unhandled response from backend: %d\n", __func__, r->resp.type);
-                // unhandled :(
-                flags = P_BE_FAIL_UNHANDLEDRES;
-                stop = true;
-                break;
+                        be->state = mcp_backend_next;
+                        continue;
+                    }
+                    break;
+                case MCMC_RESP_META:
+                    // we can handle meta responses easily since they're self
+                    // contained.
+                    break;
+                case MCMC_RESP_GENERIC:
+                case MCMC_RESP_NUMERIC:
+                    break;
+                case MCMC_RESP_ERRMSG: // received an error message
+                    if (r->resp.code != MCMC_CODE_SERVER_ERROR) {
+                        // Non server errors are protocol errors; can't trust
+                        // the connection anymore.
+                        be->state = mcp_backend_next_close;
+                    }
+                    break;
+                case MCMC_RESP_FAIL:
+                    P_DEBUG("%s: mcmc_read failed [%d]\n", __func__, r->status);
+                    flags = P_BE_FAIL_PARSING;
+                    stop = true;
+                    break;
+                // TODO (v2): No-op response?
+                default:
+                    P_DEBUG("%s: Unhandled response from backend: %d\n", __func__, r->resp.type);
+                    // unhandled :(
+                    flags = P_BE_FAIL_UNHANDLEDRES;
+                    stop = true;
+                    break;
             }
 
             // r->resp.reslen + r->resp.vlen is the total length of the response.
@@ -629,12 +604,11 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
                 break;
             }
 
-            P_DEBUG("%s: r->status: %d, r->bread: %d, r->vlen: %lu\n", __func__, r->status,
-                    r->bread, r->resp.vlen);
+            P_DEBUG("%s: r->status: %d, r->bread: %d, r->vlen: %lu\n", __func__, r->status, r->bread, r->resp.vlen);
             if (r->resp.vlen != r->resp.vlen_read) {
                 // shouldn't be possible to have excess in buffer
                 // if we're dealing with a partial value.
-                assert(be->rbufused == r->resp.reslen + r->resp.vlen_read);
+                assert(be->rbufused == r->resp.reslen+r->resp.vlen_read);
                 P_DEBUG("%s: got a short read, moving to want_read\n", __func__);
                 // copy the partial and advance mcmc's buffer digestion.
                 memcpy(r->buf, be->rbuf, r->resp.reslen + r->resp.vlen_read);
@@ -647,13 +621,13 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
             } else {
                 // mcmc's already counted the value as read if it fit in
                 // the original buffer...
-                memcpy(r->buf, be->rbuf, r->resp.reslen + r->resp.vlen_read);
+                memcpy(r->buf, be->rbuf, r->resp.reslen+r->resp.vlen_read);
             }
 
             // had a response, advance the buffer.
             be->rbufused -= r->resp.reslen + r->resp.vlen_read;
             if (be->rbufused > 0) {
-                memmove(be->rbuf, be->rbuf + r->resp.reslen + r->resp.vlen_read, be->rbufused);
+                memmove(be->rbuf, be->rbuf+r->resp.reslen+r->resp.vlen_read, be->rbufused);
             }
 
             break;
@@ -673,7 +647,7 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
                     if (!p->ascii_multiget) {
                         // sigh... if part of a multiget we need to eat the END
                         // markers down here.
-                        memcpy(r->buf + r->blen, ENDSTR, ENDLEN);
+                        memcpy(r->buf+r->blen, ENDSTR, ENDLEN);
                         r->blen += 5;
                     } else {
                         r->extra = 5;
@@ -682,7 +656,7 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
                     // advance buffer
                     be->rbufused -= ENDLEN;
                     if (be->rbufused > 0) {
-                        memmove(be->rbuf, be->rbuf + ENDLEN, be->rbufused);
+                        memmove(be->rbuf, be->rbuf+ENDLEN, be->rbufused);
                     }
                 }
             } else {
@@ -701,8 +675,9 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
             // else advance, set buffers, return next.
             P_DEBUG("%s: [want_read] r->bread: %d vlen: %lu\n", __func__, r->bread, r->resp.vlen);
             assert(be->rbufused != 0);
-            size_t tocopy = be->rbufused < r->blen - r->bread ? be->rbufused : r->blen - r->bread;
-            memcpy(r->buf + r->bread, be->rbuf, tocopy);
+            size_t tocopy = be->rbufused < r->blen - r->bread ?
+                be->rbufused : r->blen - r->bread;
+            memcpy(r->buf+r->bread, be->rbuf, tocopy);
             r->bread += tocopy;
 
             if (r->bread >= r->blen) {
@@ -716,7 +691,7 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
                 // shuffle remaining buffer.
                 be->rbufused -= tocopy;
                 if (be->rbufused > 0) {
-                    memmove(be->rbuf, be->rbuf + tocopy, be->rbufused);
+                    memmove(be->rbuf, be->rbuf+tocopy, be->rbufused);
                 }
             } else {
                 assert(tocopy == be->rbufused);
@@ -768,16 +743,14 @@ static int proxy_backend_drive_machine(struct mcp_backendconn_s *be)
             // bailing may be the right thing to do.
             fprintf(stderr, "%s: invalid backend state: %d\n", __func__, be->state);
             assert(false);
-        } // switch
+    } // switch
     } // while
 
     return flags;
 }
 
-static void _backend_reconnect(struct mcp_backendconn_s *be)
-{
-    int status =
-        mcmc_connect(be->client, be->be_parent->name, be->be_parent->port, be->connect_flags);
+static void _backend_reconnect(struct mcp_backendconn_s *be) {
+    int status = mcmc_connect(be->client, be->be_parent->name, be->be_parent->port, be->connect_flags);
     if (status == MCMC_CONNECTED) {
         // TODO (v2): unexpected but lets let it be here.
         be->connecting = false;
@@ -797,14 +770,12 @@ static void _backend_reconnect(struct mcp_backendconn_s *be)
     if (be->be_parent->tunables.use_tls) {
         _backend_handler = &proxy_backend_tls_handler;
     }
-    event_assign(&be->write_event, be->event_thread->base, mcmc_fd(be->client),
-                 EV_WRITE | EV_TIMEOUT, _backend_handler, be);
+    event_assign(&be->write_event, be->event_thread->base, mcmc_fd(be->client), EV_WRITE|EV_TIMEOUT, _backend_handler, be);
     // do not need to re-assign the timer event because it's not tied to fd
 }
 
 // All we need to do here is schedule the backend to attempt to connect again.
-static void proxy_backend_retry_handler(const int fd, const short which, void *arg)
-{
+static void proxy_backend_retry_handler(const int fd, const short which, void *arg) {
     struct mcp_backendconn_s *be = arg;
     assert(which & EV_TIMEOUT);
     struct timeval tmp_time = be->tunables.connect;
@@ -820,8 +791,7 @@ static void proxy_backend_retry_handler(const int fd, const short which, void *a
 // clear.
 // TODO (v2): extra counter for "backend connect tries" so it's still possible
 // to see dead backends exist
-static void _backend_reschedule(struct mcp_backendconn_s *be)
-{
+static void _backend_reschedule(struct mcp_backendconn_s *be) {
     bool failed = false;
     struct timeval tmp_time = {0};
     long int retry_time = be->tunables.retry.tv_sec;
@@ -848,15 +818,12 @@ static void _backend_reschedule(struct mcp_backendconn_s *be)
         if (!be->bad) {
             P_DEBUG("%s: marking backend as bad\n", __func__);
             STAT_INCR(be->event_thread->ctx, backend_marked_bad, 1);
-            mcp_sharedvm_delta(be->event_thread->ctx, SHAREDVM_BACKEND_IDX, be->be_parent->label,
-                               1);
-            LOGGER_LOG(NULL, LOG_PROXYEVENTS, LOGGER_PROXY_BE_ERROR, NULL, badtext,
-                       be->be_parent->name, be->be_parent->port, be->be_parent->label, 0, NULL, 0,
-                       retry_time);
+            mcp_sharedvm_delta(be->event_thread->ctx, SHAREDVM_BACKEND_IDX,
+                    be->be_parent->label, 1);
+            LOGGER_LOG(NULL, LOG_PROXYEVENTS, LOGGER_PROXY_BE_ERROR, NULL, badtext, be->be_parent->name, be->be_parent->port, be->be_parent->label, 0, NULL, 0, retry_time);
         }
         be->bad = true;
-        _set_main_event(be, be->event_thread->base, EV_TIMEOUT, &tmp_time,
-                        proxy_backend_retry_handler);
+       _set_main_event(be, be->event_thread->base, EV_TIMEOUT, &tmp_time, proxy_backend_retry_handler);
     } else {
         struct timeval tmp_time = be->tunables.connect;
         STAT_INCR(be->event_thread->ctx, backend_failed, 1);
@@ -869,44 +836,43 @@ static void _backend_reschedule(struct mcp_backendconn_s *be)
     }
 }
 
-static void _backend_flap_check(struct mcp_backendconn_s *be, enum proxy_be_failures err)
-{
+static void _backend_flap_check(struct mcp_backendconn_s *be, enum proxy_be_failures err) {
     struct timeval now;
     struct timeval *flap = &be->tunables.flap;
 
     switch (err) {
-    case P_BE_FAIL_TIMEOUT:
-    case P_BE_FAIL_DISCONNECTED:
-    case P_BE_FAIL_WRITING:
-    case P_BE_FAIL_READING:
-        if (flap->tv_sec != 0 || flap->tv_usec != 0) {
-            struct timeval delta = {0};
-            int64_t subsec = 0;
-            gettimeofday(&now, NULL);
-            delta.tv_sec = now.tv_sec - be->last_failed.tv_sec;
-            subsec = now.tv_usec - be->last_failed.tv_usec;
-            if (subsec < 0) {
-                // tv_usec is specced as "at least" [-1, 1000000]
-                // so to guarantee lower negatives we need this temp var.
-                delta.tv_sec--;
-                subsec += 1000000;
-                delta.tv_usec = subsec;
-            }
+        case P_BE_FAIL_TIMEOUT:
+        case P_BE_FAIL_DISCONNECTED:
+        case P_BE_FAIL_WRITING:
+        case P_BE_FAIL_READING:
+            if (flap->tv_sec != 0 || flap->tv_usec != 0) {
+                struct timeval delta = {0};
+                int64_t subsec = 0;
+                gettimeofday(&now, NULL);
+                delta.tv_sec = now.tv_sec - be->last_failed.tv_sec;
+                subsec = now.tv_usec - be->last_failed.tv_usec;
+                if (subsec < 0) {
+                    // tv_usec is specced as "at least" [-1, 1000000]
+                    // so to guarantee lower negatives we need this temp var.
+                    delta.tv_sec--;
+                    subsec += 1000000;
+                    delta.tv_usec = subsec;
+                }
 
-            if (flap->tv_sec < delta.tv_sec ||
-                (flap->tv_sec == delta.tv_sec && flap->tv_usec < delta.tv_usec)) {
-                // delta is larger than our flap range. reset the flap counter.
-                be->flap_count = 0;
-            } else {
-                // seems like we flapped again.
-                be->flap_count++;
+                if (flap->tv_sec < delta.tv_sec ||
+                    (flap->tv_sec == delta.tv_sec && flap->tv_usec < delta.tv_usec)) {
+                    // delta is larger than our flap range. reset the flap counter.
+                    be->flap_count = 0;
+                } else {
+                    // seems like we flapped again.
+                    be->flap_count++;
+                }
+                be->last_failed = now;
             }
-            be->last_failed = now;
-        }
-        break;
-    default:
-        // only perform a flap check on network related errors.
-        break;
+            break;
+        default:
+            // only perform a flap check on network related errors.
+            break;
     }
 }
 
@@ -918,11 +884,9 @@ static void _backend_flap_check(struct mcp_backendconn_s *be, enum proxy_be_fail
 // Note that some types of errors may not require flushing the queue and
 // should be fixed as they're figured out.
 // _must_ be called from within the event thread.
-static void _reset_bad_backend(struct mcp_backendconn_s *be, enum proxy_be_failures err)
-{
+static void _reset_bad_backend(struct mcp_backendconn_s *be, enum proxy_be_failures err) {
     io_pending_proxy_t *io = NULL;
-    P_DEBUG("%s: resetting bad backend: [fd: %d] %s\n", __func__, mcmc_fd(be->client),
-            proxy_be_failure_text[err]);
+    P_DEBUG("%s: resetting bad backend: [fd: %d] %s\n", __func__, mcmc_fd(be->client), proxy_be_failure_text[err]);
     // Can't use STAILQ_FOREACH() since r_io_p() free's the current
     // io. STAILQ_FOREACH_SAFE maybe?
     int depth = be->depth;
@@ -955,9 +919,7 @@ static void _reset_bad_backend(struct mcp_backendconn_s *be, enum proxy_be_failu
 
     // Only log if we don't already know it's messed up.
     if (!be->bad) {
-        LOGGER_LOG(NULL, LOG_PROXYEVENTS, LOGGER_PROXY_BE_ERROR, NULL, proxy_be_failure_text[err],
-                   be->be_parent->name, be->be_parent->port, be->be_parent->label, depth, be->rbuf,
-                   be->rbufused, 0);
+        LOGGER_LOG(NULL, LOG_PROXYEVENTS, LOGGER_PROXY_BE_ERROR, NULL, proxy_be_failure_text[err], be->be_parent->name, be->be_parent->port, be->be_parent->label, depth, be->rbuf, be->rbufused, 0);
     }
 
     // reset buffer to blank state.
@@ -977,9 +939,7 @@ static void _reset_bad_backend(struct mcp_backendconn_s *be, enum proxy_be_failu
     _backend_reschedule(be);
 }
 
-static int _prep_pending_write(struct mcp_backendconn_s *be, int *count, int *bytes,
-                               bool *iov_limit)
-{
+static int _prep_pending_write(struct mcp_backendconn_s *be, int *count, int *bytes, bool *iov_limit) {
     struct iovec *iovs = be->write_iovs;
     io_pending_proxy_t *io = NULL;
     int iovused = 0;
@@ -994,7 +954,7 @@ static int _prep_pending_write(struct mcp_backendconn_s *be, int *count, int *by
             break;
         }
 
-        memcpy(&iovs[iovused], io->iov, sizeof(struct iovec) * io->iovcnt);
+        memcpy(&iovs[iovused], io->iov, sizeof(struct iovec)*io->iovcnt);
         iovused += io->iovcnt;
         *bytes += io->iovbytes;
         (*count)++;
@@ -1003,8 +963,7 @@ static int _prep_pending_write(struct mcp_backendconn_s *be, int *count, int *by
 }
 
 // returns true if any pending writes were fully flushed.
-static void _post_pending_write(struct mcp_backendconn_s *be, ssize_t sent)
-{
+static void _post_pending_write(struct mcp_backendconn_s *be, ssize_t sent) {
     io_pending_proxy_t *io = (io_pending_proxy_t *)STAILQ_FIRST(&be->iop_write);
 
     while (!STAILQ_EMPTY(&be->iop_write)) {
@@ -1046,8 +1005,7 @@ static void _post_pending_write(struct mcp_backendconn_s *be, ssize_t sent)
     } // for
 }
 
-static int _flush_pending_write(struct mcp_backendconn_s *be)
-{
+static int _flush_pending_write(struct mcp_backendconn_s *be) {
     int flags = 0;
     bool iov_limit = false;
     // Allow us to be called with an empty stack to prevent dev errors.
@@ -1086,8 +1044,7 @@ static int _flush_pending_write(struct mcp_backendconn_s *be)
     return flags;
 }
 
-static int _flush_pending_tls_write(struct mcp_backendconn_s *be)
-{
+static int _flush_pending_tls_write(struct mcp_backendconn_s *be) {
     int flags = 0;
     bool iov_limit = false;
     // Allow us to be called with an empty stack to prevent dev errors.
@@ -1126,8 +1083,7 @@ static int _flush_pending_tls_write(struct mcp_backendconn_s *be)
     return flags;
 }
 
-static void proxy_bevalidate_tls_handler(const int fd, const short which, void *arg)
-{
+static void proxy_bevalidate_tls_handler(const int fd, const short which, void *arg) {
     assert(arg != NULL);
     struct mcp_backendconn_s *be = arg;
     int flags = EV_TIMEOUT;
@@ -1154,8 +1110,7 @@ static void proxy_bevalidate_tls_handler(const int fd, const short which, void *
                 // Needed more data for a version line, somehow. I feel like
                 // this should set off some alarms, but it is possible.
                 if (r.code == MCMC_WANT_READ) {
-                    _set_main_event(be, be->event_thread->base, EV_READ, &tmp_time,
-                                    proxy_bevalidate_tls_handler);
+                    _set_main_event(be, be->event_thread->base, EV_READ, &tmp_time, proxy_bevalidate_tls_handler);
                     return;
                 }
 
@@ -1176,8 +1131,7 @@ static void proxy_bevalidate_tls_handler(const int fd, const short which, void *
             return;
         } else if (read == MCP_TLS_NEEDIO) {
             // try again failure.
-            _set_main_event(be, be->event_thread->base, EV_READ, &tmp_time,
-                            proxy_bevalidate_tls_handler);
+            _set_main_event(be, be->event_thread->base, EV_READ, &tmp_time, proxy_bevalidate_tls_handler);
             return;
         } else if (read == MCP_TLS_ERR) {
             // hard failure.
@@ -1201,8 +1155,7 @@ static void proxy_bevalidate_tls_handler(const int fd, const short which, void *
 
     // switch to the primary persistent read event.
     if (!be->validating) {
-        _set_main_event(be, be->event_thread->base, EV_READ | EV_PERSIST, NULL,
-                        proxy_backend_tls_handler);
+        _set_main_event(be, be->event_thread->base, EV_READ|EV_PERSIST, NULL, proxy_backend_tls_handler);
 
         // we're happily validated and switching to normal processing, so
         // _now_ the backend is no longer "bad".
@@ -1210,8 +1163,8 @@ static void proxy_bevalidate_tls_handler(const int fd, const short which, void *
         // validation loop indefinitely without ever being marked bad.
         if (be->bad) {
             // was bad, need to mark as no longer bad in shared space.
-            mcp_sharedvm_delta(be->event_thread->ctx, SHAREDVM_BACKEND_IDX, be->be_parent->label,
-                               -1);
+            mcp_sharedvm_delta(be->event_thread->ctx, SHAREDVM_BACKEND_IDX,
+                    be->be_parent->label, -1);
         }
         be->bad = false;
         be->failed_count = 0;
@@ -1220,8 +1173,7 @@ static void proxy_bevalidate_tls_handler(const int fd, const short which, void *
 
 // Libevent handler when we're in TLS mode. Unfortunately the code is
 // different enough to warrant its own function.
-static void proxy_beconn_tls_handler(const int fd, const short which, void *arg)
-{
+static void proxy_beconn_tls_handler(const int fd, const short which, void *arg) {
     assert(arg != NULL);
     struct mcp_backendconn_s *be = arg;
     //int flags = EV_TIMEOUT;
@@ -1264,8 +1216,7 @@ static void proxy_beconn_tls_handler(const int fd, const short which, void *arg)
         }
 
         // switch to another handler for the final stage.
-        _set_main_event(be, be->event_thread->base, EV_READ, &tmp_time,
-                        proxy_bevalidate_tls_handler);
+        _set_main_event(be, be->event_thread->base, EV_READ, &tmp_time, proxy_bevalidate_tls_handler);
     } else if (ret < 0) {
         // FIXME: FAIL_HANDSHAKE
         _reset_bad_backend(be, P_BE_FAIL_BADVALIDATE);
@@ -1274,8 +1225,7 @@ static void proxy_beconn_tls_handler(const int fd, const short which, void *arg)
 }
 
 // Libevent handler for backends in a connecting state.
-static void proxy_beconn_handler(const int fd, const short which, void *arg)
-{
+static void proxy_beconn_handler(const int fd, const short which, void *arg) {
     assert(arg != NULL);
     struct mcp_backendconn_s *be = arg;
     int flags = EV_TIMEOUT;
@@ -1320,8 +1270,7 @@ static void proxy_beconn_handler(const int fd, const short which, void *arg)
     if (which & EV_READ) {
         assert(be->validating);
 
-        int read =
-            recv(mcmc_fd(be->client), be->rbuf + be->rbufused, READ_BUFFER_SIZE - be->rbufused, 0);
+        int read = recv(mcmc_fd(be->client), be->rbuf + be->rbufused, READ_BUFFER_SIZE - be->rbufused, 0);
         if (read > 0) {
             mcmc_resp_t r;
             be->rbufused += read;
@@ -1331,8 +1280,7 @@ static void proxy_beconn_handler(const int fd, const short which, void *arg)
                 // Needed more data for a version line, somehow. I feel like
                 // this should set off some alarms, but it is possible.
                 if (r.code == MCMC_WANT_READ) {
-                    _set_main_event(be, be->event_thread->base, EV_READ, &tmp_time,
-                                    proxy_beconn_handler);
+                    _set_main_event(be, be->event_thread->base, EV_READ, &tmp_time, proxy_beconn_handler);
                     return;
                 }
 
@@ -1377,8 +1325,7 @@ static void proxy_beconn_handler(const int fd, const short which, void *arg)
 
     // switch to the primary persistent read event.
     if (!be->validating) {
-        _set_main_event(be, be->event_thread->base, EV_READ | EV_PERSIST, NULL,
-                        proxy_backend_handler);
+        _set_main_event(be, be->event_thread->base, EV_READ|EV_PERSIST, NULL, proxy_backend_handler);
 
         // we're happily validated and switching to normal processing, so
         // _now_ the backend is no longer "bad".
@@ -1386,16 +1333,15 @@ static void proxy_beconn_handler(const int fd, const short which, void *arg)
         // validation loop indefinitely without ever being marked bad.
         if (be->bad) {
             // was bad, need to mark as no longer bad in shared space.
-            mcp_sharedvm_delta(be->event_thread->ctx, SHAREDVM_BACKEND_IDX, be->be_parent->label,
-                               -1);
+            mcp_sharedvm_delta(be->event_thread->ctx, SHAREDVM_BACKEND_IDX,
+                    be->be_parent->label, -1);
         }
         be->bad = false;
         be->failed_count = 0;
     }
 }
 
-static void proxy_backend_tls_handler(const int fd, const short which, void *arg)
-{
+static void proxy_backend_tls_handler(const int fd, const short which, void *arg) {
     struct mcp_backendconn_s *be = arg;
 
     if (which & EV_TIMEOUT) {
@@ -1455,8 +1401,7 @@ static void proxy_backend_tls_handler(const int fd, const short which, void *arg
 // The libevent backend callback handler.
 // If we end up resetting a backend, it will get put back into a connecting
 // state.
-static void proxy_backend_handler(const int fd, const short which, void *arg)
-{
+static void proxy_backend_handler(const int fd, const short which, void *arg) {
     struct mcp_backendconn_s *be = arg;
 
     if (which & EV_TIMEOUT) {
@@ -1482,8 +1427,8 @@ static void proxy_backend_handler(const int fd, const short which, void *arg)
         _stop_timeout_event(be);
         // We do the syscall here before diving into the state machine to allow a
         // common code path for io_uring/epoll
-        int read =
-            recv(mcmc_fd(be->client), be->rbuf + be->rbufused, READ_BUFFER_SIZE - be->rbufused, 0);
+        int read = recv(mcmc_fd(be->client), be->rbuf + be->rbufused,
+                    READ_BUFFER_SIZE - be->rbufused, 0);
         if (read > 0) {
             be->rbufused += read;
             int res = proxy_backend_drive_machine(be);
@@ -1515,8 +1460,7 @@ static void proxy_backend_handler(const int fd, const short which, void *arg)
     }
 }
 
-void proxy_init_event_thread(proxy_event_thread_t *t, proxy_ctx_t *ctx, struct event_base *base)
-{
+void proxy_init_event_thread(proxy_event_thread_t *t, proxy_ctx_t *ctx, struct event_base *base) {
     t->ctx = ctx;
 #ifdef USE_EVENTFD
     t->event_fd = eventfd(0, EFD_NONBLOCK);
@@ -1568,7 +1512,7 @@ void proxy_init_event_thread(proxy_event_thread_t *t, proxy_ctx_t *ctx, struct e
         event_config_set_flag(ev_config, EVENT_BASE_FLAG_NOLOCK);
         t->base = event_base_new_with_config(ev_config);
         event_config_free(ev_config);
-        if (!t->base) {
+        if (! t->base) {
             fprintf(stderr, "Can't allocate event base\n");
             exit(1);
         }
@@ -1581,12 +1525,15 @@ void proxy_init_event_thread(proxy_event_thread_t *t, proxy_ctx_t *ctx, struct e
     // NULL was thread_libevent_process
     // FIXME (v2): use modern format? (event_assign)
 #ifdef USE_EVENTFD
-    event_set(&t->notify_event, t->event_fd, EV_READ | EV_PERSIST, proxy_event_handler, t);
-    event_set(&t->beconn_event, t->be_event_fd, EV_READ | EV_PERSIST, proxy_event_beconn, t);
+    event_set(&t->notify_event, t->event_fd,
+          EV_READ | EV_PERSIST, proxy_event_handler, t);
+    event_set(&t->beconn_event, t->be_event_fd,
+          EV_READ | EV_PERSIST, proxy_event_beconn, t);
 #else
-    event_set(&t->notify_event, t->notify_receive_fd, EV_READ | EV_PERSIST, proxy_event_handler, t);
-    event_set(&t->beconn_event, t->be_notify_receive_fd, EV_READ | EV_PERSIST, proxy_event_beconn,
-              t);
+    event_set(&t->notify_event, t->notify_receive_fd,
+          EV_READ | EV_PERSIST, proxy_event_handler, t);
+    event_set(&t->beconn_event, t->be_notify_receive_fd,
+          EV_READ | EV_PERSIST, proxy_event_beconn, t);
 #endif
 
     event_base_set(t->base, &t->notify_event);
@@ -1600,3 +1547,5 @@ void proxy_init_event_thread(proxy_event_thread_t *t, proxy_ctx_t *ctx, struct e
         exit(1);
     }
 }
+
+

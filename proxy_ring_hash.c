@@ -29,14 +29,14 @@
 * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-#include "md5.h"
 #include "proxy.h"
+#include "md5.h"
 
 #define DEFAULT_BUCKET_SIZE 160
 
 typedef struct {
     unsigned int point; // continuum point.
-    unsigned int id;    // server id.
+    unsigned int id; // server id.
 } cpoint;
 
 typedef struct {
@@ -51,25 +51,23 @@ static struct proxy_hash_func ketama_key_hash = {
 };
 
 /* FROM ketama.c */
-static void ketama_md5_digest(char *inString, unsigned char md5pword[16])
+static void ketama_md5_digest( char* inString, unsigned char md5pword[16] )
 {
     md5_state_t md5state;
 
-    md5_init(&md5state);
-    md5_append(&md5state, (unsigned char *)inString, strlen(inString));
-    md5_finish(&md5state, md5pword);
+    md5_init( &md5state );
+    md5_append( &md5state, (unsigned char *)inString, strlen( inString ) );
+    md5_finish( &md5state, md5pword );
 }
 
-static int ketama_compare(const void *p1, const void *p2)
-{
+static int ketama_compare(const void *p1, const void *p2) {
     const cpoint *a = p1;
     const cpoint *b = p2;
 
     return (a->point < b->point) ? -1 : ((a->point > b->point) ? 1 : 0);
 }
 
-static uint64_t ketama_key_hasher(const void *key, size_t len, uint64_t seed)
-{
+static uint64_t ketama_key_hasher(const void *key, size_t len, uint64_t seed) {
     // NOTE: seed is ignored!
     // embedding the md5 bits since key is specified with a length here.
     md5_state_t md5state;
@@ -80,14 +78,15 @@ static uint64_t ketama_key_hasher(const void *key, size_t len, uint64_t seed)
     md5_finish(&md5state, digest);
 
     // mix the hash down (from ketama_hashi)
-    unsigned int h =
-        (unsigned int)((digest[3] << 24) | (digest[2] << 16) | (digest[1] << 8) | digest[0]);
+    unsigned int h = (unsigned int)(( digest[3] << 24 )
+                        | ( digest[2] << 16 )
+                        | ( digest[1] <<  8 )
+                        |   digest[0] );
     return h;
 }
 
 // Note: must return lookupas as zero-indexed.
-static uint32_t ketama_get_server(uint64_t hash, void *ctx)
-{
+static uint32_t ketama_get_server(uint64_t hash, void *ctx) {
     ketama_t *kt = (ketama_t *)ctx;
     unsigned int h = hash;
     int highp = kt->total_buckets;
@@ -96,45 +95,45 @@ static uint32_t ketama_get_server(uint64_t hash, void *ctx)
 
     // divide and conquer array search to find server with next biggest
     // point after what this key hashes to
-    while (1) {
-        midp = (int)((lowp + highp) / 2);
+    while ( 1 )
+    {
+        midp = (int)( ( lowp+highp ) / 2 );
 
-        if (midp == kt->total_buckets)
-            return kt->continuum[0].id - 1; // if at the end, roll back to zeroth
+        if ( midp == kt->total_buckets )
+            return kt->continuum[0].id-1; // if at the end, roll back to zeroth
 
         midval = kt->continuum[midp].point;
-        midval1 = midp == 0 ? 0 : kt->continuum[midp - 1].point;
+        midval1 = midp == 0 ? 0 : kt->continuum[midp-1].point;
 
-        if (h <= midval && h > midval1)
-            return kt->continuum[midp].id - 1;
+        if ( h <= midval && h > midval1 )
+            return kt->continuum[midp].id-1;
 
-        if (midval < h)
+        if ( midval < h )
             lowp = midp + 1;
         else
             highp = midp - 1;
 
-        if (lowp > highp)
-            return kt->continuum[0].id - 1;
+        if ( lowp > highp )
+            return kt->continuum[0].id-1;
     }
 }
 /* END FROM ketama.c */
 
 // not much to be done about this without making the interface unusable.
-#define MODE_DEFAULT 0   // uses xxhash
-#define MODE_KETAMA 1    // uses md5
+#define MODE_DEFAULT 0 // uses xxhash
+#define MODE_KETAMA 1 // uses md5
 #define MODE_TWEMPROXY 2 // technically "libmemcached" ?
-#define MODE_EVCACHE 3   // not sure why this has a funny string init.
+#define MODE_EVCACHE 3 // not sure why this has a funny string init.
 
 // Not sure the hash algo used here matters all that much given the low number
 // of points... but it might be better to let it be overrideable.
 static void _add_server_default(ketama_t *kt, size_t hashstring_size, const char **parts,
-                                lua_Integer bucket_size, lua_Integer id, unsigned int *cont)
-{
+        lua_Integer bucket_size, lua_Integer id, unsigned int *cont) {
     char *hashstring = malloc(hashstring_size);
 
     for (int k = 0; k < bucket_size; k++) {
         size_t len = snprintf(hashstring, hashstring_size, "%s:%s-%d", parts[0], parts[1], k);
-        kt->continuum[*cont].point = (unsigned int)XXH3_64bits(hashstring, len);
+        kt->continuum[*cont].point = (unsigned int) XXH3_64bits(hashstring, len);
         kt->continuum[*cont].id = id;
     }
 
@@ -142,8 +141,7 @@ static void _add_server_default(ketama_t *kt, size_t hashstring_size, const char
 }
 
 static void _add_server_ketama(ketama_t *kt, size_t hashstring_size, const char **parts,
-                               lua_Integer bucket_size, lua_Integer id, unsigned int *cont)
-{
+        lua_Integer bucket_size, lua_Integer id, unsigned int *cont) {
     char *hashstring = malloc(hashstring_size);
 
     for (int k = 0; k < bucket_size / 4; k++) {
@@ -158,20 +156,23 @@ static void _add_server_ketama(ketama_t *kt, size_t hashstring_size, const char 
 
         /* Use successive 4-bytes from hash as numbers
          * for the points on the circle: */
-        for (int h = 0; h < 4; h++) {
-            kt->continuum[*cont].point = (digest[3 + h * 4] << 24) | (digest[2 + h * 4] << 16) |
-                                         (digest[1 + h * 4] << 8) | digest[h * 4];
+        for(int h = 0; h < 4; h++ )
+        {
+            kt->continuum[*cont].point = ( digest[3+h*4] << 24 )
+                                  | ( digest[2+h*4] << 16 )
+                                  | ( digest[1+h*4] <<  8 )
+                                  |   digest[h*4];
             kt->continuum[*cont].id = id;
             (*cont)++;
         }
+
     }
 
     free(hashstring);
 }
 
 static void _add_server_twemproxy(ketama_t *kt, size_t hashstring_size, const char **parts,
-                                  lua_Integer bucket_size, lua_Integer id, unsigned int *cont)
-{
+        lua_Integer bucket_size, lua_Integer id, unsigned int *cont) {
     char *hashstring = malloc(hashstring_size);
 
     for (int k = 0; k < bucket_size / 4; k++) {
@@ -192,20 +193,23 @@ static void _add_server_twemproxy(ketama_t *kt, size_t hashstring_size, const ch
 
         /* Use successive 4-bytes from hash as numbers
          * for the points on the circle: */
-        for (int h = 0; h < 4; h++) {
-            kt->continuum[*cont].point = (digest[3 + h * 4] << 24) | (digest[2 + h * 4] << 16) |
-                                         (digest[1 + h * 4] << 8) | digest[h * 4];
+        for(int h = 0; h < 4; h++ )
+        {
+            kt->continuum[*cont].point = ( digest[3+h*4] << 24 )
+                                  | ( digest[2+h*4] << 16 )
+                                  | ( digest[1+h*4] <<  8 )
+                                  |   digest[h*4];
             kt->continuum[*cont].id = id;
             (*cont)++;
         }
+
     }
 
     free(hashstring);
 }
 
 static void _add_server_evcache(ketama_t *kt, size_t hashstring_size, const char **parts,
-                                lua_Integer bucket_size, lua_Integer id, unsigned int *cont)
-{
+        lua_Integer bucket_size, lua_Integer id, unsigned int *cont) {
     char *hashstring = malloc(hashstring_size);
 
     for (int k = 0; k < bucket_size / 4; k++) {
@@ -219,12 +223,16 @@ static void _add_server_evcache(ketama_t *kt, size_t hashstring_size, const char
 
         /* Use successive 4-bytes from hash as numbers
          * for the points on the circle: */
-        for (int h = 0; h < 4; h++) {
-            kt->continuum[*cont].point = (digest[3 + h * 4] << 24) | (digest[2 + h * 4] << 16) |
-                                         (digest[1 + h * 4] << 8) | digest[h * 4];
+        for(int h = 0; h < 4; h++ )
+        {
+            kt->continuum[*cont].point = ( digest[3+h*4] << 24 )
+                                  | ( digest[2+h*4] << 16 )
+                                  | ( digest[1+h*4] <<  8 )
+                                  |   digest[h*4];
             kt->continuum[*cont].id = id;
             (*cont)++;
         }
+
     }
 
     free(hashstring);
@@ -232,8 +240,7 @@ static void _add_server_evcache(ketama_t *kt, size_t hashstring_size, const char
 
 #define PARTS 2
 // stack = [pool, option]
-static int ketama_new(lua_State *L)
-{
+static int ketama_new(lua_State *L) {
     lua_Integer bucket_size = DEFAULT_BUCKET_SIZE;
     const char *parts[PARTS];
     size_t partlens[PARTS];
@@ -268,12 +275,12 @@ static int ketama_new(lua_State *L)
         lua_pop(L, 1); // pops the nil or mode
 
         if (lua_getfield(L, 2, "obuckets") != LUA_TNIL) {
-            int success = 0;
-            bucket_size = lua_tointegerx(L, -1, &success);
-            if (!success || bucket_size < 1) {
-                lua_pushstring(L, "ring_hash: option argument must be a positive integer");
-                lua_error(L);
-            }
+          int success = 0;
+          bucket_size = lua_tointegerx(L, -1, &success);
+          if (!success || bucket_size < 1) {
+              lua_pushstring(L, "ring_hash: option argument must be a positive integer");
+              lua_error(L);
+          }
         }
         lua_pop(L, 1);
     }
@@ -315,28 +322,28 @@ static int ketama_new(lua_State *L)
         hashstring_size += 16;
 
         switch (makemode) {
-        case MODE_DEFAULT:
-            _add_server_default(kt, hashstring_size, parts, bucket_size, id, &cont);
-            break;
-        case MODE_KETAMA:
-            _add_server_ketama(kt, hashstring_size, parts, bucket_size, id, &cont);
-            break;
-        case MODE_TWEMPROXY:
-            _add_server_twemproxy(kt, hashstring_size, parts, bucket_size, id, &cont);
-            break;
-        case MODE_EVCACHE:
-            // EVCache uses the ipaddress couple of times, we need to factor that in
-            // when calculating the hashstring_size
-            hashstring_size += partlens[0];
-            _add_server_evcache(kt, hashstring_size, parts, bucket_size, id, &cont);
-            break;
+            case MODE_DEFAULT:
+                _add_server_default(kt, hashstring_size, parts, bucket_size, id, &cont);
+                break;
+            case MODE_KETAMA:
+                _add_server_ketama(kt, hashstring_size, parts, bucket_size, id, &cont);
+                break;
+            case MODE_TWEMPROXY:
+                _add_server_twemproxy(kt, hashstring_size, parts, bucket_size, id, &cont);
+                break;
+            case MODE_EVCACHE:
+                // EVCache uses the ipaddress couple of times, we need to factor that in
+                // when calculating the hashstring_size
+                hashstring_size += partlens[0];
+                _add_server_evcache(kt, hashstring_size, parts, bucket_size, id, &cont);
+                break;
         }
 
         lua_pop(L, 1); // remove value, leave key for next iteration.
     }
 
     // - qsort the points
-    qsort(&kt->continuum, cont, sizeof(cpoint), ketama_compare);
+    qsort( &kt->continuum, cont, sizeof(cpoint), ketama_compare);
 
     // set the hash/fetch function and the context ptr.
     kt->phc.ctx = kt;
@@ -348,8 +355,7 @@ static int ketama_new(lua_State *L)
     return 2;
 }
 
-int mcplib_open_dist_ring_hash(lua_State *L)
-{
+int mcplib_open_dist_ring_hash(lua_State *L) {
     const struct luaL_Reg ketama_f[] = {
         {"new", ketama_new},
         {NULL, NULL},

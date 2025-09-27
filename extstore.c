@@ -2,27 +2,27 @@
 
 #include "config.h"
 // FIXME: config.h?
-#include <stdbool.h>
 #include <stdint.h>
+#include <stdbool.h>
 // end FIXME
-#include "extstore.h"
-#include <assert.h>
-#include <fcntl.h>
+#include <stdlib.h>
 #include <limits.h>
 #include <pthread.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <sys/uio.h>
+#include <fcntl.h>
 #include <unistd.h>
+#include <stdio.h>
+#include <string.h>
+#include <assert.h>
+#include "extstore.h"
 
 // TODO: better if an init option turns this on/off.
 #ifdef EXTSTORE_DEBUG
-#define E_DEBUG(...)                                                                               \
-    do {                                                                                           \
-        fprintf(stderr, __VA_ARGS__);                                                              \
+#define E_DEBUG(...) \
+    do { \
+        fprintf(stderr, __VA_ARGS__); \
     } while (0)
 #else
 #define E_DEBUG(...)
@@ -30,19 +30,17 @@
 
 #define STAT_L(e) pthread_mutex_lock(&e->stats_mutex);
 #define STAT_UL(e) pthread_mutex_unlock(&e->stats_mutex);
-#define STAT_INCR(e, stat, amount)                                                                 \
-    {                                                                                              \
-        pthread_mutex_lock(&e->stats_mutex);                                                       \
-        e->stats.stat += amount;                                                                   \
-        pthread_mutex_unlock(&e->stats_mutex);                                                     \
-    }
+#define STAT_INCR(e, stat, amount) { \
+    pthread_mutex_lock(&e->stats_mutex); \
+    e->stats.stat += amount; \
+    pthread_mutex_unlock(&e->stats_mutex); \
+}
 
-#define STAT_DECR(e, stat, amount)                                                                 \
-    {                                                                                              \
-        pthread_mutex_lock(&e->stats_mutex);                                                       \
-        e->stats.stat -= amount;                                                                   \
-        pthread_mutex_unlock(&e->stats_mutex);                                                     \
-    }
+#define STAT_DECR(e, stat, amount) { \
+    pthread_mutex_lock(&e->stats_mutex); \
+    e->stats.stat -= amount; \
+    pthread_mutex_unlock(&e->stats_mutex); \
+}
 
 typedef struct __store_wbuf {
     struct __store_wbuf *next;
@@ -51,26 +49,26 @@ typedef struct __store_wbuf {
     unsigned int free;
     unsigned int size;
     unsigned int offset; /* offset into page this write starts at */
-    bool full;           /* done writing to this page */
-    bool flushed;        /* whether wbuf has been flushed to disk */
+    bool full; /* done writing to this page */
+    bool flushed; /* whether wbuf has been flushed to disk */
 } _store_wbuf;
 
 typedef struct _store_page {
     pthread_mutex_t mutex; /* Need to be held for most operations */
-    uint64_t obj_count;    /* _delete can decrease post-closing */
-    uint64_t bytes_used;   /* _delete can decrease post-closing */
-    uint64_t offset;       /* starting address of page within fd */
+    uint64_t obj_count; /* _delete can decrease post-closing */
+    uint64_t bytes_used; /* _delete can decrease post-closing */
+    uint64_t offset; /* starting address of page within fd */
     unsigned int version;
     unsigned int refcount;
     unsigned int allocated;
-    unsigned int written;     /* item offsets can be past written if wbuf not flushed */
-    unsigned int bucket;      /* which bucket the page is linked into */
+    unsigned int written; /* item offsets can be past written if wbuf not flushed */
+    unsigned int bucket; /* which bucket the page is linked into */
     unsigned int free_bucket; /* which bucket this page returns to when freed */
     int fd;
     unsigned short id;
-    bool active;       /* actively being written to */
-    bool closed;       /* closed and draining before free */
-    bool free;         /* on freelist */
+    bool active; /* actively being written to */
+    bool closed; /* closed and draining before free */
+    bool free; /* on freelist */
     _store_wbuf *wbuf; /* currently active wbuf from the stack */
     struct _store_page *next;
 } store_page;
@@ -91,23 +89,23 @@ struct store_maint {
 };
 
 struct store_engine {
-    pthread_mutex_t mutex;   /* covers internal stacks and variables */
-    store_page *pages;       /* directly addressable page list */
+    pthread_mutex_t mutex; /* covers internal stacks and variables */
+    store_page *pages; /* directly addressable page list */
     _store_wbuf *wbuf_stack; /* wbuf freelist */
-    obj_io *io_stack;        /* IO's to use with submitting wbuf's */
+    obj_io *io_stack; /* IO's to use with submitting wbuf's */
     store_io_thread *io_threads;
-    store_io_thread *bg_thread;     /* dedicated thread for write submit / compact ops */
-    store_page **page_buckets;      /* stack of pages currently allocated to each bucket */
+    store_io_thread *bg_thread; /* dedicated thread for write submit / compact ops */
+    store_page **page_buckets; /* stack of pages currently allocated to each bucket */
     store_page **free_page_buckets; /* stack of use-case isolated free pages */
     size_t page_size;
-    unsigned int version;        /* global version counter */
+    unsigned int version; /* global version counter */
     unsigned int last_io_thread; /* round robin the IO threads */
     unsigned int io_threadcount; /* count of IO threads */
     unsigned int page_count;
-    unsigned int page_free;             /* unallocated pages */
-    unsigned int page_bucketcount;      /* count of potential page buckets */
+    unsigned int page_free; /* unallocated pages */
+    unsigned int page_bucketcount; /* count of potential page buckets */
     unsigned int free_page_bucketcount; /* count of free page buckets */
-    unsigned int io_depth;              /* FIXME: Might cache into thr struct */
+    unsigned int io_depth; /* FIXME: Might cache into thr struct */
     pthread_mutex_t stats_mutex;
     struct extstore_stats stats;
     struct store_maint maint;
@@ -118,17 +116,15 @@ struct store_engine {
 // definitions/macros?
 // keeping a minimal func here for now.
 #define THR_NAME_MAXLEN 16
-static void thread_setname(pthread_t thread, const char *name)
-{
-    assert(strlen(name) < THR_NAME_MAXLEN);
+static void thread_setname(pthread_t thread, const char *name) {
+assert(strlen(name) < THR_NAME_MAXLEN);
 #if defined(__linux__) && defined(HAVE_PTHREAD_SETNAME_NP)
-    pthread_setname_np(thread, name);
+pthread_setname_np(thread, name);
 #endif
 }
 #undef THR_NAME_MAXLEN
 
-static _store_wbuf *wbuf_new(size_t size)
-{
+static _store_wbuf *wbuf_new(size_t size) {
     _store_wbuf *b = calloc(1, sizeof(_store_wbuf));
     if (b == NULL)
         return NULL;
@@ -143,8 +139,7 @@ static _store_wbuf *wbuf_new(size_t size)
     return b;
 }
 
-static store_io_thread *_get_io_thread(store_engine *e)
-{
+static store_io_thread *_get_io_thread(store_engine *e) {
     int tid = -1;
     long long int low = LLONG_MAX;
     pthread_mutex_lock(&e->mutex);
@@ -156,7 +151,7 @@ static store_io_thread *_get_io_thread(store_engine *e)
             tid = x;
             break;
         } else if (e->io_threads[x].depth < low) {
-            tid = x;
+                tid = x;
             low = e->io_threads[x].depth;
         }
     }
@@ -165,8 +160,7 @@ static store_io_thread *_get_io_thread(store_engine *e)
     return &e->io_threads[tid];
 }
 
-static uint64_t _next_version(store_engine *e)
-{
+static uint64_t _next_version(store_engine *e) {
     return e->version++;
 }
 // internal only method for freeing a page up
@@ -175,8 +169,7 @@ static void _free_page(store_engine *e, store_page *p);
 static void *extstore_io_thread(void *arg);
 
 /* Copies stats internal to engine and computes any derived values */
-void extstore_get_stats(void *ptr, struct extstore_stats *st)
-{
+void extstore_get_stats(void *ptr, struct extstore_stats *st) {
     store_engine *e = (store_engine *)ptr;
     STAT_L(e);
     memcpy(st, &e->stats, sizeof(struct extstore_stats));
@@ -195,11 +188,11 @@ void extstore_get_stats(void *ptr, struct extstore_stats *st)
     }
     // calculate bytes_fragmented.
     // note that open and yet-filled pages count against fragmentation.
-    st->bytes_fragmented = st->pages_used * e->page_size - st->bytes_used;
+    st->bytes_fragmented = st->pages_used * e->page_size -
+        st->bytes_used;
 }
 
-void extstore_get_page_data(void *ptr, struct extstore_stats *st)
-{
+void extstore_get_page_data(void *ptr, struct extstore_stats *st) {
     store_engine *e = (store_engine *)ptr;
     pthread_mutex_lock(&e->maint.mutex);
     struct extstore_page_data *pd = st->page_data;
@@ -230,40 +223,39 @@ void extstore_get_page_data(void *ptr, struct extstore_stats *st)
     pthread_mutex_unlock(&e->maint.mutex);
 }
 
-const char *extstore_err(enum extstore_res res)
-{
+const char *extstore_err(enum extstore_res res) {
     const char *rv = "unknown error";
     switch (res) {
-    case EXTSTORE_INIT_BAD_WBUF_SIZE:
-        rv = "page_size must be divisible by wbuf_size";
-        break;
-    case EXTSTORE_INIT_NEED_MORE_WBUF:
-        rv = "wbuf_count must be >= page_buckets";
-        break;
-    case EXTSTORE_INIT_NEED_MORE_BUCKETS:
-        rv = "page_buckets must be > 0";
-        break;
-    case EXTSTORE_INIT_PAGE_WBUF_ALIGNMENT:
-        rv = "page_size and wbuf_size must be divisible by 1024*1024*2";
-        break;
-    case EXTSTORE_INIT_TOO_MANY_PAGES:
-        rv = "page_count must total to < 65536. Increase page_size or lower path sizes";
-        break;
-    case EXTSTORE_INIT_OOM:
-        rv = "failed calloc for engine";
-        break;
-    case EXTSTORE_INIT_OPEN_FAIL:
-        rv = "failed to open file";
-        break;
-    case EXTSTORE_INIT_THREAD_FAIL:
-        break;
+        case EXTSTORE_INIT_BAD_WBUF_SIZE:
+            rv = "page_size must be divisible by wbuf_size";
+            break;
+        case EXTSTORE_INIT_NEED_MORE_WBUF:
+            rv = "wbuf_count must be >= page_buckets";
+            break;
+        case EXTSTORE_INIT_NEED_MORE_BUCKETS:
+            rv = "page_buckets must be > 0";
+            break;
+        case EXTSTORE_INIT_PAGE_WBUF_ALIGNMENT:
+            rv = "page_size and wbuf_size must be divisible by 1024*1024*2";
+            break;
+        case EXTSTORE_INIT_TOO_MANY_PAGES:
+            rv = "page_count must total to < 65536. Increase page_size or lower path sizes";
+            break;
+        case EXTSTORE_INIT_OOM:
+            rv = "failed calloc for engine";
+            break;
+        case EXTSTORE_INIT_OPEN_FAIL:
+            rv = "failed to open file";
+            break;
+        case EXTSTORE_INIT_THREAD_FAIL:
+            break;
     }
     return rv;
 }
 
 // TODO: #define's for DEFAULT_BUCKET, FREE_VERSION, etc
-void *extstore_init(struct extstore_conf_file *fh, struct extstore_conf *cf, enum extstore_res *res)
-{
+void *extstore_init(struct extstore_conf_file *fh, struct extstore_conf *cf,
+        enum extstore_res *res) {
     int i;
     struct extstore_conf_file *f = NULL;
     pthread_t thread;
@@ -283,7 +275,8 @@ void *extstore_init(struct extstore_conf_file *fh, struct extstore_conf *cf, enu
     }
 
     // TODO: More intelligence around alignment of flash erasure block sizes
-    if (cf->page_size % (1024 * 1024 * 2) != 0 || cf->wbuf_size % (1024 * 1024 * 2) != 0) {
+    if (cf->page_size % (1024 * 1024 * 2) != 0 ||
+        cf->wbuf_size % (1024 * 1024 * 2) != 0) {
         *res = EXTSTORE_INIT_PAGE_WBUF_ALIGNMENT;
         return NULL;
     }
@@ -372,7 +365,7 @@ void *extstore_init(struct extstore_conf_file *fh, struct extstore_conf *cf, enu
     e->free_page_bucketcount = cf->page_buckets;
 
     e->page_free = e->page_count;
-    for (i = e->page_count - 1; i >= 0; i--) {
+    for (i = e->page_count-1; i >= 0; i--) {
         int fb = e->pages[i].free_bucket;
         e->pages[i].next = e->free_page_buckets[fb];
         e->free_page_buckets[fb] = &e->pages[i];
@@ -382,7 +375,8 @@ void *extstore_init(struct extstore_conf_file *fh, struct extstore_conf *cf, enu
     e->version = 1;
 
     // scratch data for stats. TODO: malloc failure handle
-    e->stats.page_data = calloc(e->page_count, sizeof(struct extstore_page_data));
+    e->stats.page_data =
+        calloc(e->page_count, sizeof(struct extstore_page_data));
     e->stats.page_count = e->page_count;
     e->stats.page_size = e->page_size;
 
@@ -432,8 +426,8 @@ void *extstore_init(struct extstore_conf_file *fh, struct extstore_conf *cf, enu
 }
 
 // Call without *e locked, not a fast function.
-static void _evict_page(store_engine *e, unsigned int bucket, unsigned int free_bucket)
-{
+static void _evict_page(store_engine *e, unsigned int bucket,
+        unsigned int free_bucket) {
     struct extstore_stats st;
     st.page_data = calloc(e->page_count, sizeof(struct extstore_page_data));
     extstore_get_page_data(e, &st);
@@ -444,7 +438,8 @@ static void _evict_page(store_engine *e, unsigned int bucket, unsigned int free_
     // unless free_bucket is 0
     for (int i = 0; i < e->page_count; i++) {
         // must belong to 0 or the requested free_bucket
-        if (st.page_data[i].free_bucket && st.page_data[i].free_bucket != free_bucket) {
+        if (st.page_data[i].free_bucket &&
+            st.page_data[i].free_bucket != free_bucket) {
             continue;
         }
 
@@ -455,7 +450,8 @@ static void _evict_page(store_engine *e, unsigned int bucket, unsigned int free_
         }
 
         // find the lowest version.
-        if (!st.page_data[i].active && st.page_data[i].version < low_version) {
+        if (!st.page_data[i].active &&
+                st.page_data[i].version < low_version) {
             low_page = i;
             low_version = st.page_data[i].version;
         }
@@ -468,8 +464,8 @@ static void _evict_page(store_engine *e, unsigned int bucket, unsigned int free_
 }
 
 // call with *e locked
-static store_page *_allocate_page(store_engine *e, unsigned int bucket, unsigned int free_bucket)
-{
+static store_page *_allocate_page(store_engine *e, unsigned int bucket,
+        unsigned int free_bucket) {
     E_DEBUG("EXTSTORE: allocating new page [bucket:%u]\n", bucket);
     assert(!e->page_buckets[bucket] || e->page_buckets[bucket]->allocated == e->page_size);
     store_page *tmp = NULL;
@@ -501,8 +497,7 @@ static store_page *_allocate_page(store_engine *e, unsigned int bucket, unsigned
 }
 
 // call with *p locked. locks *e
-static void _allocate_wbuf(store_engine *e, store_page *p)
-{
+static void _allocate_wbuf(store_engine *e, store_page *p) {
     _store_wbuf *wbuf = NULL;
     assert(!p->wbuf);
     pthread_mutex_lock(&e->mutex);
@@ -530,11 +525,10 @@ static void _allocate_wbuf(store_engine *e, store_page *p)
  * callback happens.
  * It's rare flushes would happen out of order.
  */
-static void _wbuf_cb(void *ep, obj_io *io, int ret)
-{
+static void _wbuf_cb(void *ep, obj_io *io, int ret) {
     store_engine *e = (store_engine *)ep;
     store_page *p = &e->pages[io->page_id];
-    _store_wbuf *w = (_store_wbuf *)io->data;
+    _store_wbuf *w = (_store_wbuf *) io->data;
 
     // TODO: Examine return code. Not entirely sure how to handle errors.
     // Naive first-pass should probably cause the page to close/free.
@@ -562,8 +556,7 @@ static void _wbuf_cb(void *ep, obj_io *io, int ret)
 /* Wraps pages current wbuf in an io and submits to IO thread.
  * Called with p locked, locks e.
  */
-static void _submit_wbuf(store_engine *e, store_page *p)
-{
+static void _submit_wbuf(store_engine *e, store_page *p) {
     _store_wbuf *w;
     pthread_mutex_lock(&e->mutex);
     obj_io *io = e->io_stack;
@@ -595,8 +588,8 @@ static void _submit_wbuf(store_engine *e, store_page *p)
  * new page. best if used from a background thread that can harmlessly retry.
  */
 
-int extstore_write_request(void *ptr, unsigned int bucket, unsigned int free_bucket, obj_io *io)
-{
+int extstore_write_request(void *ptr, unsigned int bucket,
+        unsigned int free_bucket, obj_io *io) {
     store_engine *e = (store_engine *)ptr;
     store_page *p;
     int ret = -1;
@@ -618,7 +611,8 @@ int extstore_write_request(void *ptr, unsigned int bucket, unsigned int free_buc
 
     // FIXME: can't null out page_buckets!!!
     // page is full, clear bucket and retry later.
-    if (!p->active || ((!p->wbuf || p->wbuf->full) && p->allocated >= e->page_size)) {
+    if (!p->active ||
+            ((!p->wbuf || p->wbuf->full) && p->allocated >= e->page_size)) {
         pthread_mutex_unlock(&p->mutex);
         pthread_mutex_lock(&e->mutex);
         store_page *temp_p = _allocate_page(e, bucket, free_bucket);
@@ -655,8 +649,7 @@ int extstore_write_request(void *ptr, unsigned int bucket, unsigned int free_buc
 /* _must_ be called after a successful write_request.
  * fills the rest of io structure.
  */
-void extstore_write(void *ptr, obj_io *io)
-{
+void extstore_write(void *ptr, obj_io *io) {
     store_engine *e = (store_engine *)ptr;
     store_page *p = &e->pages[io->page_id];
 
@@ -681,8 +674,7 @@ void extstore_write(void *ptr, obj_io *io)
  * signal io thread to wake.
  * return success.
  */
-static int _extstore_submit(void *ptr, obj_io *io, store_io_thread *t)
-{
+static int _extstore_submit(void *ptr, obj_io *io, store_io_thread *t) {
     unsigned int depth = 0;
     obj_io *tio = io;
     obj_io *tail = NULL;
@@ -714,15 +706,13 @@ static int _extstore_submit(void *ptr, obj_io *io, store_io_thread *t)
     return 0;
 }
 
-int extstore_submit(void *ptr, obj_io *io)
-{
+int extstore_submit(void *ptr, obj_io *io) {
     store_engine *e = (store_engine *)ptr;
     store_io_thread *t = _get_io_thread(e);
     return _extstore_submit(ptr, io, t);
 }
 
-int extstore_submit_bg(void *ptr, obj_io *io)
-{
+int extstore_submit_bg(void *ptr, obj_io *io) {
     store_engine *e = (store_engine *)ptr;
     store_io_thread *t = e->bg_thread;
     return _extstore_submit(ptr, io, t);
@@ -731,9 +721,8 @@ int extstore_submit_bg(void *ptr, obj_io *io)
 /* engine note delete function: takes engine, page id, size?
  * note that an item in this page is no longer valid
  */
-int extstore_delete(void *ptr, unsigned int page_id, uint64_t page_version, unsigned int count,
-                    unsigned int bytes)
-{
+int extstore_delete(void *ptr, unsigned int page_id, uint64_t page_version,
+        unsigned int count, unsigned int bytes) {
     store_engine *e = (store_engine *)ptr;
     // FIXME: validate page_id in bounds
     store_page *p = &e->pages[page_id];
@@ -767,8 +756,7 @@ int extstore_delete(void *ptr, unsigned int page_id, uint64_t page_version, unsi
     return ret;
 }
 
-int extstore_check(void *ptr, unsigned int page_id, uint64_t page_version)
-{
+int extstore_check(void *ptr, unsigned int page_id, uint64_t page_version) {
     store_engine *e = (store_engine *)ptr;
     store_page *p = &e->pages[page_id];
     int ret = 0;
@@ -781,8 +769,7 @@ int extstore_check(void *ptr, unsigned int page_id, uint64_t page_version)
 }
 
 /* allows a compactor to say "we're done with this page, kill it." */
-void extstore_close_page(void *ptr, unsigned int page_id, uint64_t page_version)
-{
+void extstore_close_page(void *ptr, unsigned int page_id, uint64_t page_version) {
     store_engine *e = (store_engine *)ptr;
     store_page *p = &e->pages[page_id];
 
@@ -797,14 +784,14 @@ void extstore_close_page(void *ptr, unsigned int page_id, uint64_t page_version)
 }
 
 /* signal that we've forcefully ejected rather than gracefully closed */
-void extstore_evict_page(void *ptr, unsigned int page_id, uint64_t page_version)
-{
+void extstore_evict_page(void *ptr, unsigned int page_id, uint64_t page_version) {
     store_engine *e = (store_engine *)ptr;
     store_page *p = &e->pages[page_id];
 
     pthread_mutex_lock(&p->mutex);
     if (!p->closed && !p->active && p->version == page_version) {
-        E_DEBUG("EXTSTORE: evicting page [%d] [v: %llu]\n", p->id, (unsigned long long)p->version);
+        E_DEBUG("EXTSTORE: evicting page [%d] [v: %llu]\n",
+                p->id, (unsigned long long) p->version);
 
         p->closed = true;
         STAT_L(e);
@@ -825,8 +812,7 @@ void extstore_evict_page(void *ptr, unsigned int page_id, uint64_t page_version)
  */
 // call with *p locked
 // FIXME: protect from reading past wbuf
-static inline int _read_from_wbuf(store_page *p, obj_io *io)
-{
+static inline int _read_from_wbuf(store_page *p, obj_io *io) {
     _store_wbuf *wbuf = p->wbuf;
     assert(wbuf != NULL);
     assert(io->offset < p->written + wbuf->size);
@@ -850,8 +836,7 @@ static inline int _read_from_wbuf(store_page *p, obj_io *io)
  * runs IO callbacks inline after each IO
  */
 // FIXME: protect from reading past page
-static void *extstore_io_thread(void *arg)
-{
+static void *extstore_io_thread(void *arg) {
     store_io_thread *me = (store_io_thread *)arg;
     store_engine *e = me->e;
     while (1) {
@@ -894,53 +879,52 @@ static void *extstore_io_thread(void *arg)
             store_page *p = &e->pages[cur_io->page_id];
             // TODO: loop if not enough bytes were read/written.
             switch (cur_io->mode) {
-            case OBJ_IO_READ:
-                // Page is currently open. deal if read is past the end.
-                pthread_mutex_lock(&p->mutex);
-                if (!p->free && !p->closed && p->version == cur_io->page_version) {
-                    if (p->active && cur_io->offset >= p->written) {
-                        ret = _read_from_wbuf(p, cur_io);
-                        do_op = 0;
-                    } else {
-                        p->refcount++;
-                    }
-                    STAT_L(e);
-                    e->stats.bytes_read += cur_io->len;
-                    e->stats.objects_read++;
-                    STAT_UL(e);
-                } else {
-                    do_op = 0;
-                    ret = -2; // TODO: enum in IO for status?
-                }
-                pthread_mutex_unlock(&p->mutex);
-                if (do_op) {
-#if !defined(HAVE_PREAD) || !defined(HAVE_PREADV)
-                    // TODO: lseek offset is natively 64-bit on OS X, but
-                    // perhaps not on all platforms? Else use lseek64()
-                    ret = lseek(p->fd, p->offset + cur_io->offset, SEEK_SET);
-                    if (ret >= 0) {
-                        if (cur_io->iov == NULL) {
-                            ret = read(p->fd, cur_io->buf, cur_io->len);
+                case OBJ_IO_READ:
+                    // Page is currently open. deal if read is past the end.
+                    pthread_mutex_lock(&p->mutex);
+                    if (!p->free && !p->closed && p->version == cur_io->page_version) {
+                        if (p->active && cur_io->offset >= p->written) {
+                            ret = _read_from_wbuf(p, cur_io);
+                            do_op = 0;
                         } else {
-                            ret = readv(p->fd, cur_io->iov, cur_io->iovcnt);
+                            p->refcount++;
                         }
-                    }
-#else
-                    if (cur_io->iov == NULL) {
-                        ret = pread(p->fd, cur_io->buf, cur_io->len, p->offset + cur_io->offset);
+                        STAT_L(e);
+                        e->stats.bytes_read += cur_io->len;
+                        e->stats.objects_read++;
+                        STAT_UL(e);
                     } else {
-                        ret =
-                            preadv(p->fd, cur_io->iov, cur_io->iovcnt, p->offset + cur_io->offset);
+                        do_op = 0;
+                        ret = -2; // TODO: enum in IO for status?
                     }
+                    pthread_mutex_unlock(&p->mutex);
+                    if (do_op) {
+#if !defined(HAVE_PREAD) || !defined(HAVE_PREADV)
+                        // TODO: lseek offset is natively 64-bit on OS X, but
+                        // perhaps not on all platforms? Else use lseek64()
+                        ret = lseek(p->fd, p->offset + cur_io->offset, SEEK_SET);
+                        if (ret >= 0) {
+                            if (cur_io->iov == NULL) {
+                                ret = read(p->fd, cur_io->buf, cur_io->len);
+                            } else {
+                                ret = readv(p->fd, cur_io->iov, cur_io->iovcnt);
+                            }
+                        }
+#else
+                        if (cur_io->iov == NULL) {
+                            ret = pread(p->fd, cur_io->buf, cur_io->len, p->offset + cur_io->offset);
+                        } else {
+                            ret = preadv(p->fd, cur_io->iov, cur_io->iovcnt, p->offset + cur_io->offset);
+                        }
 #endif
-                }
-                break;
-            case OBJ_IO_WRITE:
-                do_op = 0;
-                // FIXME: Should hold refcount during write. doesn't
-                // currently matter since page can't free while active.
-                ret = pwrite(p->fd, cur_io->buf, cur_io->len, p->offset + cur_io->offset);
-                break;
+                    }
+                    break;
+                case OBJ_IO_WRITE:
+                    do_op = 0;
+                    // FIXME: Should hold refcount during write. doesn't
+                    // currently matter since page can't free while active.
+                    ret = pwrite(p->fd, cur_io->buf, cur_io->len, p->offset + cur_io->offset);
+                    break;
             }
             if (ret == 0) {
                 E_DEBUG("read returned nothing\n");
@@ -965,8 +949,7 @@ static void *extstore_io_thread(void *arg)
 }
 
 // call with *p locked.
-static void _free_page(store_engine *e, store_page *p)
-{
+static void _free_page(store_engine *e, store_page *p) {
     store_page *tmp = NULL;
     store_page *prev = NULL;
     E_DEBUG("EXTSTORE: freeing page %u\n", p->id);

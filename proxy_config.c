@@ -19,8 +19,7 @@ struct _mcp_luafile {
     struct _mcp_luafile *next;
 };
 
-static int _dump_helper(lua_State *L, const void *p, size_t sz, void *ud)
-{
+static int _dump_helper(lua_State *L, const void *p, size_t sz, void *ud) {
     (void)L;
     struct _mcp_luafile *db = ud;
     if (db->used + sz > db->size) {
@@ -37,8 +36,7 @@ static int _dump_helper(lua_State *L, const void *p, size_t sz, void *ud)
     return 0;
 }
 
-static const char *_load_helper(lua_State *L, void *data, size_t *size)
-{
+static const char * _load_helper(lua_State *L, void *data, size_t *size) {
     (void)L;
     struct _mcp_luafile *db = data;
     if (db->loaded) {
@@ -50,8 +48,7 @@ static const char *_load_helper(lua_State *L, void *data, size_t *size)
     return db->buf;
 }
 
-void proxy_start_reload(void *arg)
-{
+void proxy_start_reload(void *arg) {
     proxy_ctx_t *ctx = arg;
     if (pthread_mutex_trylock(&ctx->config_lock) == 0) {
         ctx->loading = true;
@@ -60,8 +57,7 @@ void proxy_start_reload(void *arg)
     }
 }
 
-int proxy_first_confload(void *arg)
-{
+int proxy_first_confload(void *arg) {
     proxy_ctx_t *ctx = arg;
     pthread_mutex_lock(&ctx->config_lock);
     ctx->loading = true;
@@ -90,8 +86,7 @@ int proxy_first_confload(void *arg)
 }
 
 // Manages a queue of inbound objects destined to be deallocated.
-static void *_proxy_manager_thread(void *arg)
-{
+static void *_proxy_manager_thread(void *arg) {
     proxy_ctx_t *ctx = arg;
     globalobj_head_t head;
 
@@ -110,8 +105,7 @@ static void *_proxy_manager_thread(void *arg)
         pthread_mutex_lock(&ctx->config_lock);
         lua_State *L = ctx->proxy_state;
         struct mcp_globalobj_s *g;
-        STAILQ_FOREACH(g, &head, next)
-        {
+        STAILQ_FOREACH(g, &head, next) {
             // we let the object _gc() handle backend/etc references
             pthread_mutex_lock(&g->lock);
             assert(g->self_ref != -1);
@@ -147,8 +141,7 @@ static void *_proxy_manager_thread(void *arg)
 // which can save considerable CPU when emitting a large number of stats. It
 // also saves some total memory by having one linear buffer instead of many
 // potentially small aligned allocations.
-static void proxy_config_stats_prep(proxy_ctx_t *ctx)
-{
+static void proxy_config_stats_prep(proxy_ctx_t *ctx) {
     char *oldnamebuf = ctx->user_stats_namebuf;
     struct proxy_user_stats_entry *entries = ctx->user_stats;
     size_t namelen = 0;
@@ -211,8 +204,7 @@ static void proxy_config_stats_prep(proxy_ctx_t *ctx)
     STAT_UL(ctx);
 }
 
-static void proxy_config_reload(proxy_ctx_t *ctx)
-{
+static void proxy_config_reload(proxy_ctx_t *ctx) {
     LOGGER_LOG(NULL, LOG_PROXYEVENTS, LOGGER_PROXY_CONFIG, NULL, "start");
     STAT_INCR(ctx, config_reloads, 1);
     // gen. used for tracking object lifecycles over time.
@@ -279,8 +271,7 @@ static void proxy_config_reload(proxy_ctx_t *ctx)
 
 // Very basic scheduler. Unsorted because we don't expect a huge list of
 // functions to run.
-static void proxy_run_crons(proxy_ctx_t *ctx)
-{
+static void proxy_run_crons(proxy_ctx_t *ctx) {
     lua_State *L = ctx->proxy_state;
     assert(lua_gettop(L) == 0);
     assert(ctx->cron_ref);
@@ -356,8 +347,7 @@ static void proxy_run_crons(proxy_ctx_t *ctx)
 //    Once every worker has successfully executed and set new hooks, roll
 //    through a _second_ time to actually swap the hook structures and unref
 //    the old structures where marked dirty.
-static void *_proxy_config_thread(void *arg)
-{
+static void *_proxy_config_thread(void *arg) {
     proxy_ctx_t *ctx = arg;
     struct timespec wait = {0};
 
@@ -381,13 +371,14 @@ static void *_proxy_config_thread(void *arg)
     return NULL;
 }
 
-int _start_proxy_config_threads(proxy_ctx_t *ctx)
-{
+int _start_proxy_config_threads(proxy_ctx_t *ctx) {
     int ret;
 
     pthread_mutex_lock(&ctx->config_lock);
-    if ((ret = pthread_create(&ctx->config_tid, NULL, _proxy_config_thread, ctx)) != 0) {
-        fprintf(stderr, "Failed to start proxy configuration thread: %s\n", strerror(ret));
+    if ((ret = pthread_create(&ctx->config_tid, NULL,
+                    _proxy_config_thread, ctx)) != 0) {
+        fprintf(stderr, "Failed to start proxy configuration thread: %s\n",
+                strerror(ret));
         pthread_mutex_unlock(&ctx->config_lock);
         return -1;
     }
@@ -397,8 +388,10 @@ int _start_proxy_config_threads(proxy_ctx_t *ctx)
     pthread_mutex_unlock(&ctx->config_lock);
 
     pthread_mutex_lock(&ctx->manager_lock);
-    if ((ret = pthread_create(&ctx->manager_tid, NULL, _proxy_manager_thread, ctx)) != 0) {
-        fprintf(stderr, "Failed to start proxy manager thread: %s\n", strerror(ret));
+    if ((ret = pthread_create(&ctx->manager_tid, NULL,
+                    _proxy_manager_thread, ctx)) != 0) {
+        fprintf(stderr, "Failed to start proxy manager thread: %s\n",
+                strerror(ret));
         pthread_mutex_unlock(&ctx->manager_lock);
         return -1;
     }
@@ -411,8 +404,7 @@ int _start_proxy_config_threads(proxy_ctx_t *ctx)
 // this splits a list of lua startfiles into independent data chunk buffers
 // we call this once the first time we start so we can use mallocs without
 // having to armor against runtime malloc failures... as much.
-static int proxy_init_startfiles(proxy_ctx_t *ctx, const char *files)
-{
+static int proxy_init_startfiles(proxy_ctx_t *ctx, const char *files) {
     char *flist = strdup(settings.proxy_startfile);
     if (flist == NULL) {
         fprintf(stderr, "ERROR: failed to allocate memory for parsing proxy_startfile\n");
@@ -420,7 +412,9 @@ static int proxy_init_startfiles(proxy_ctx_t *ctx, const char *files)
     }
 
     char *b;
-    for (const char *p = strtok_r(flist, ":", &b); p != NULL; p = strtok_r(NULL, ":", &b)) {
+    for (const char *p = strtok_r(flist, ":", &b);
+            p != NULL;
+            p = strtok_r(NULL, ":", &b)) {
         struct _mcp_luafile *db = calloc(sizeof(struct _mcp_luafile), 1);
         if (db == NULL) {
             fprintf(stderr, "ERROR: failed to allocate memory for parsing proxy_startfile\n");
@@ -451,8 +445,7 @@ static int proxy_init_startfiles(proxy_ctx_t *ctx, const char *files)
     return 0;
 }
 
-static int proxy_load_files(proxy_ctx_t *ctx)
-{
+static int proxy_load_files(proxy_ctx_t *ctx) {
     lua_State *L = ctx->proxy_state;
     struct _mcp_luafile *db = ctx->proxy_code;
     assert(db);
@@ -482,8 +475,7 @@ static int proxy_load_files(proxy_ctx_t *ctx)
         // now we complete the data load by calling the function.
         res = lua_pcall(L, 0, LUA_MULTRET, 0);
         if (res != LUA_OK) {
-            fprintf(stderr, "ERROR: Failed to load data into lua config state: %s\n",
-                    lua_tostring(L, -1));
+            fprintf(stderr, "ERROR: Failed to load data into lua config state: %s\n", lua_tostring(L, -1));
             exit(EXIT_FAILURE);
         }
 
@@ -493,8 +485,7 @@ static int proxy_load_files(proxy_ctx_t *ctx)
     return 0;
 }
 
-int proxy_load_config(void *arg)
-{
+int proxy_load_config(void *arg) {
     proxy_ctx_t *ctx = arg;
     lua_State *L = ctx->proxy_state;
     int res = 0;
@@ -526,8 +517,7 @@ int proxy_load_config(void *arg)
     return 0;
 }
 
-static int _copy_pool(lua_State *from, lua_State *to, LIBEVENT_THREAD *thr)
-{
+static int _copy_pool(lua_State *from, lua_State *to, LIBEVENT_THREAD *thr) {
     // from, -3 should have the userdata.
     mcp_pool_t *p = luaL_checkudata(from, -3, "mcp.pool");
     size_t size = sizeof(mcp_pool_proxy_t);
@@ -541,7 +531,7 @@ static int _copy_pool(lua_State *from, lua_State *to, LIBEVENT_THREAD *thr)
         // allow 0 indexing for backends when unique to each worker thread
         pp->pool = &p->pool[thr->thread_baseid * p->pool_size];
     }
-    lua_pushvalue(from, -3);   // dupe pool for referencing
+    lua_pushvalue(from, -3); // dupe pool for referencing
     mcp_gobj_ref(from, &p->g); // pops obj copy
     return 0;
 }
@@ -549,99 +539,97 @@ static int _copy_pool(lua_State *from, lua_State *to, LIBEVENT_THREAD *thr)
 static void _copy_config_table(lua_State *from, lua_State *to, LIBEVENT_THREAD *thr);
 // (from, -1) is the source value
 // should end with (to, -1) being the new value.
-static void _copy_config_table(lua_State *from, lua_State *to, LIBEVENT_THREAD *thr)
-{
+static void _copy_config_table(lua_State *from, lua_State *to, LIBEVENT_THREAD *thr) {
     int type = lua_type(from, -1);
     bool found = false;
     luaL_checkstack(from, 4, "configuration error: table recursion too deep");
     luaL_checkstack(to, 4, "configuration error: table recursion too deep");
     switch (type) {
-    case LUA_TNIL:
-        lua_pushnil(to);
-        break;
-    case LUA_TUSERDATA:
-        // see dump_stack() - check if it's something we handle.
-        if (lua_getmetatable(from, -1) != 0) {
-            lua_pushstring(from, "__name");
-            if (lua_rawget(from, -2) != LUA_TNIL) {
-                const char *name = lua_tostring(from, -1);
-                if (strcmp(name, "mcp.pool") == 0) {
-                    _copy_pool(from, to, thr);
-                    found = true;
-                } else if (strcmp(name, "mcp.ratelim_global_tbf") == 0) {
-                    mcp_ratelim_proxy_tbf(from, to);
-                    found = true;
+        case LUA_TNIL:
+            lua_pushnil(to);
+            break;
+        case LUA_TUSERDATA:
+            // see dump_stack() - check if it's something we handle.
+            if (lua_getmetatable(from, -1) != 0) {
+                lua_pushstring(from, "__name");
+                if (lua_rawget(from, -2) != LUA_TNIL) {
+                    const char *name = lua_tostring(from, -1);
+                    if (strcmp(name, "mcp.pool") == 0) {
+                        _copy_pool(from, to, thr);
+                        found = true;
+                    } else if (strcmp(name, "mcp.ratelim_global_tbf") == 0) {
+                        mcp_ratelim_proxy_tbf(from, to);
+                        found = true;
+                    }
                 }
+                lua_pop(from, 2);
             }
-            lua_pop(from, 2);
-        }
-        if (!found) {
-            proxy_lua_error(from, "unhandled userdata type in configuration table\n");
-        }
-        break;
-    case LUA_TNUMBER:
-        if (lua_isinteger(from, -1)) {
-            lua_pushinteger(to, lua_tointeger(from, -1));
-        } else {
-            lua_pushnumber(to, lua_tonumber(from, -1));
-        }
-        break;
-    case LUA_TSTRING:
-        lua_pushlstring(to, lua_tostring(from, -1), lua_rawlen(from, -1));
-        break;
-    case LUA_TBOOLEAN:
-        lua_pushboolean(to, lua_toboolean(from, -1));
-        break;
-    case LUA_TTABLE:
-        // TODO (v2): copy the metatable first?
-        // TODO (v2): size narr/nrec from old table and use createtable to
-        // pre-allocate.
-        lua_newtable(to);               // throw new table on worker
-        int t = lua_absindex(from, -1); // static index of table to copy.
-        int nt = lua_absindex(to, -1);  // static index of new table.
-        lua_pushnil(from);              // start iterator for main
-        while (lua_next(from, t) != 0) {
-            // (key, -2), (val, -1)
-            int keytype = lua_type(from, -2);
-            // to intentionally limit complexity and allow for future
-            // optimizations we restrict what types may be used as keys
-            // for sub-tables.
-            switch (keytype) {
-            case LUA_TSTRING:
-                // to[l]string converts the actual key in the table
-                // into a string, so we must not do that unless it
-                // already is one.
-                lua_pushlstring(to, lua_tostring(from, -2), lua_rawlen(from, -2));
-                break;
-            case LUA_TNUMBER:
-                if (lua_isinteger(from, -2)) {
-                    lua_pushinteger(to, lua_tointeger(from, -2));
-                } else {
-                    lua_pushnumber(to, lua_tonumber(from, -2));
+            if (!found) {
+                proxy_lua_error(from, "unhandled userdata type in configuration table\n");
+            }
+            break;
+        case LUA_TNUMBER:
+            if (lua_isinteger(from, -1)) {
+                lua_pushinteger(to, lua_tointeger(from, -1));
+            } else {
+                lua_pushnumber(to, lua_tonumber(from, -1));
+            }
+            break;
+        case LUA_TSTRING:
+            lua_pushlstring(to, lua_tostring(from, -1), lua_rawlen(from, -1));
+            break;
+        case LUA_TBOOLEAN:
+            lua_pushboolean(to, lua_toboolean(from, -1));
+            break;
+        case LUA_TTABLE:
+            // TODO (v2): copy the metatable first?
+            // TODO (v2): size narr/nrec from old table and use createtable to
+            // pre-allocate.
+            lua_newtable(to); // throw new table on worker
+            int t = lua_absindex(from, -1); // static index of table to copy.
+            int nt = lua_absindex(to, -1); // static index of new table.
+            lua_pushnil(from); // start iterator for main
+            while (lua_next(from, t) != 0) {
+                // (key, -2), (val, -1)
+                int keytype = lua_type(from, -2);
+                // to intentionally limit complexity and allow for future
+                // optimizations we restrict what types may be used as keys
+                // for sub-tables.
+                switch (keytype) {
+                    case LUA_TSTRING:
+                        // to[l]string converts the actual key in the table
+                        // into a string, so we must not do that unless it
+                        // already is one.
+                        lua_pushlstring(to, lua_tostring(from, -2), lua_rawlen(from, -2));
+                        break;
+                    case LUA_TNUMBER:
+                        if (lua_isinteger(from, -2)) {
+                            lua_pushinteger(to, lua_tointeger(from, -2));
+                        } else {
+                            lua_pushnumber(to, lua_tonumber(from, -2));
+                        }
+                        break;
+                    default:
+                        proxy_lua_error(from, "configuration table keys must be strings or numbers");
                 }
-                break;
-            default:
-                proxy_lua_error(from, "configuration table keys must be strings or numbers");
+                // lua_settable(to, n) - n being the table
+                // takes -2 key -1 value, pops both.
+                // use lua_absindex(L, -1) and so to convert easier?
+                _copy_config_table(from, to, thr); // push next value.
+                lua_settable(to, nt);
+                lua_pop(from, 1); // drop value, keep key.
             }
-            // lua_settable(to, n) - n being the table
-            // takes -2 key -1 value, pops both.
-            // use lua_absindex(L, -1) and so to convert easier?
-            _copy_config_table(from, to, thr); // push next value.
-            lua_settable(to, nt);
-            lua_pop(from, 1); // drop value, keep key.
-        }
-        // top of from is now the original table.
-        // top of to should be the new table.
-        break;
-    default:
-        proxy_lua_error(from, "unhandled data type in configuration table\n");
+            // top of from is now the original table.
+            // top of to should be the new table.
+            break;
+        default:
+            proxy_lua_error(from, "unhandled data type in configuration table\n");
     }
 }
 
 // Run from proxy worker to coordinate code reload.
 // config_lock must be held first.
-void proxy_worker_reload(void *arg, LIBEVENT_THREAD *thr)
-{
+void proxy_worker_reload(void *arg, LIBEVENT_THREAD *thr) {
     proxy_ctx_t *ctx = arg;
     pthread_mutex_lock(&ctx->worker_lock);
     if (proxy_thread_loadconf(ctx, thr) != 0) {
@@ -654,8 +642,7 @@ void proxy_worker_reload(void *arg, LIBEVENT_THREAD *thr)
 
 // FIXME (v2): need to test how to recover from an actual error here. error message
 // needs to go somewhere useful, counters added, etc.
-int proxy_thread_loadconf(proxy_ctx_t *ctx, LIBEVENT_THREAD *thr)
-{
+int proxy_thread_loadconf(proxy_ctx_t *ctx, LIBEVENT_THREAD *thr) {
     lua_State *L = thr->L;
     // load the precompiled config functions.
 
@@ -750,3 +737,5 @@ int proxy_thread_loadconf(proxy_ctx_t *ctx, LIBEVENT_THREAD *thr)
 
     return 0;
 }
+
+

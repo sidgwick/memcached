@@ -29,9 +29,9 @@ extern uint64_t ntohll(uint64_t);
 #endif
 
 #ifdef __GCC
-#define __gcc_attribute__ __attribute__
+# define __gcc_attribute__ __attribute__
 #else
-#define __gcc_attribute__(x)
+# define __gcc_attribute__(x)
 #endif
 
 /**
@@ -40,7 +40,8 @@ extern uint64_t ntohll(uint64_t);
  *
  * @param fmt a printf format
  */
-void vperror(const char *fmt, ...) __gcc_attribute__((format(printf, 1, 2)));
+void vperror(const char *fmt, ...)
+    __gcc_attribute__ ((format (printf, 1, 2)));
 
 /* Some common timepsec functions.
  */

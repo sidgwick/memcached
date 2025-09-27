@@ -20,8 +20,7 @@ static void *mcp_profile_alloc(void *ud, void *ptr, size_t osize, size_t nsize);
 /******** EXTERNAL FUNCTIONS ******/
 // functions starting with _ are breakouts for the public functions.
 
-static inline void _proxy_advance_lastkb(lua_State *L, LIBEVENT_THREAD *t)
-{
+static inline void _proxy_advance_lastkb(lua_State *L, LIBEVENT_THREAD *t) {
     int new_kb = lua_gc(L, LUA_GCCOUNT);
     // We need to slew the increase in "gc pause" because the lua GC actually
     // needs to run twice to free a userdata: once to run the _gc's and again
@@ -48,8 +47,7 @@ static inline void _proxy_advance_lastkb(lua_State *L, LIBEVENT_THREAD *t)
 
 // The lua GC is paused while running requests. Run it manually inbetween
 // processing network events.
-void proxy_gc_poke(LIBEVENT_THREAD *t)
-{
+void proxy_gc_poke(LIBEVENT_THREAD *t) {
     lua_State *L = t->L;
     proxy_ctx_t *ctx = t->proxy_ctx;
     float ratio = ctx->tunables.gc_ratio;
@@ -96,7 +94,7 @@ void proxy_gc_poke(LIBEVENT_THREAD *t)
             is->vm_gc_runs++;
             WSTAT_UL(t);
             //fprintf(stderr, "PROXYGC: proxy_gc_poke COMPLETE [cur: %d next: %d]\n", lua_gc(L, LUA_GCCOUNT), t->proxy_vm_last_kb);
-        } else if ((last * ratio) * (1 + t->proxy_vm_gcrunning * 0.20) < vm_kb) {
+        } else if ((last*ratio) * (1 + t->proxy_vm_gcrunning*0.20) < vm_kb) {
             // increase the aggressiveness by memory bloat level.
             t->proxy_vm_gcrunning++;
             //fprintf(stderr, "PROXYGC: proxy_gc_poke INCREASING AGGRESSIVENESS [cur: %d - aggro: %d]\n", t->proxy_vm_last_kb, t->proxy_vm_gcrunning);
@@ -109,10 +107,9 @@ void proxy_gc_poke(LIBEVENT_THREAD *t)
 // managed by the GC.
 // We use a negative value so a "timer poke" GC run doesn't cause requests to
 // suddenly aggressively run the GC.
-static void proxy_gc_timerpoke(evutil_socket_t fd, short event, void *arg)
-{
+static void proxy_gc_timerpoke(evutil_socket_t fd, short event, void *arg) {
     LIBEVENT_THREAD *t = arg;
-    struct timeval next = {PROXY_GC_BACKGROUND_SECONDS, 0};
+    struct timeval next = { PROXY_GC_BACKGROUND_SECONDS, 0 };
     evtimer_add(t->proxy_gc_timer, &next);
     // if GC ran recently, don't do anything.
     // also if memory changed recently, don't do anything.
@@ -141,8 +138,7 @@ static void proxy_gc_timerpoke(evutil_socket_t fd, short event, void *arg)
     }
 }
 
-bool proxy_bufmem_checkadd(LIBEVENT_THREAD *t, int len)
-{
+bool proxy_bufmem_checkadd(LIBEVENT_THREAD *t, int len) {
     bool oom = false;
     pthread_mutex_lock(&t->proxy_limit_lock);
     if (t->proxy_buffer_memory_used > t->proxy_buffer_memory_limit) {
@@ -155,34 +151,25 @@ bool proxy_bufmem_checkadd(LIBEVENT_THREAD *t, int len)
 }
 
 // see also: process_extstore_stats()
-void proxy_stats(void *arg, ADD_STAT add_stats, void *c)
-{
+void proxy_stats(void *arg, ADD_STAT add_stats, void *c) {
     if (arg == NULL) {
-        return;
+       return;
     }
     proxy_ctx_t *ctx = arg;
 
     STAT_L(ctx);
-    APPEND_STAT("proxy_config_reloads", "%llu",
-                (unsigned long long)ctx->global_stats.config_reloads);
-    APPEND_STAT("proxy_config_reload_fails", "%llu",
-                (unsigned long long)ctx->global_stats.config_reload_fails);
-    APPEND_STAT("proxy_config_cron_runs", "%llu",
-                (unsigned long long)ctx->global_stats.config_cron_runs);
-    APPEND_STAT("proxy_config_cron_fails", "%llu",
-                (unsigned long long)ctx->global_stats.config_cron_fails);
+    APPEND_STAT("proxy_config_reloads", "%llu", (unsigned long long)ctx->global_stats.config_reloads);
+    APPEND_STAT("proxy_config_reload_fails", "%llu", (unsigned long long)ctx->global_stats.config_reload_fails);
+    APPEND_STAT("proxy_config_cron_runs", "%llu", (unsigned long long)ctx->global_stats.config_cron_runs);
+    APPEND_STAT("proxy_config_cron_fails", "%llu", (unsigned long long)ctx->global_stats.config_cron_fails);
     APPEND_STAT("proxy_backend_total", "%llu", (unsigned long long)ctx->global_stats.backend_total);
-    APPEND_STAT("proxy_backend_marked_bad", "%llu",
-                (unsigned long long)ctx->global_stats.backend_marked_bad);
-    APPEND_STAT("proxy_backend_failed", "%llu",
-                (unsigned long long)ctx->global_stats.backend_failed);
-    APPEND_STAT("proxy_request_failed_depth", "%llu",
-                (unsigned long long)ctx->global_stats.request_failed_depth);
+    APPEND_STAT("proxy_backend_marked_bad", "%llu", (unsigned long long)ctx->global_stats.backend_marked_bad);
+    APPEND_STAT("proxy_backend_failed", "%llu", (unsigned long long)ctx->global_stats.backend_failed);
+    APPEND_STAT("proxy_request_failed_depth", "%llu", (unsigned long long)ctx->global_stats.request_failed_depth);
     STAT_UL(ctx);
 }
 
-void process_proxy_stats(void *arg, ADD_STAT add_stats, void *c)
-{
+void process_proxy_stats(void *arg, ADD_STAT add_stats, void *c) {
     char key_str[STAT_KEY_LEN];
     struct proxy_int_stats istats = {0};
     int64_t req_limit = 0;
@@ -236,21 +223,21 @@ void process_proxy_stats(void *arg, ADD_STAT add_stats, void *c)
             if (us[x].cname) {
                 char *name = ctx->user_stats_namebuf + us[x].cname;
                 size_t nlen = strlen(name);
-                if (nlen > STAT_KEY_LEN - 6) {
+                if (nlen > STAT_KEY_LEN-6) {
                     // impossible, but for paranoia.
-                    nlen = STAT_KEY_LEN - 6;
+                    nlen = STAT_KEY_LEN-6;
                 }
                 // avoiding an snprintf call for some performance ("user_%s")
                 memcpy(key_str, pfx, pfxlen);
-                memcpy(key_str + pfxlen, name, nlen);
-                key_str[pfxlen + nlen] = '\0';
+                memcpy(key_str+pfxlen, name, nlen);
+                key_str[pfxlen+nlen] = '\0';
 
                 // APPEND_STAT() calls another snprintf, which calls our
                 // add_stats argument. Lets skip yet another snprintf with
                 // some unrolling.
                 e = itoa_u64(counters[x], vbuf);
-                *(e + 1) = '\0';
-                add_stats(key_str, pfxlen + nlen, vbuf, e - vbuf, c);
+                *(e+1) = '\0';
+                add_stats(key_str, pfxlen+nlen, vbuf, e-vbuf, c);
             }
         }
     }
@@ -296,8 +283,7 @@ void process_proxy_stats(void *arg, ADD_STAT add_stats, void *c)
     APPEND_STAT("cmd_replace", "%llu", (unsigned long long)istats.counters[CMD_REPLACE]);
 }
 
-void process_proxy_funcstats(void *arg, ADD_STAT add_stats, void *c)
-{
+void process_proxy_funcstats(void *arg, ADD_STAT add_stats, void *c) {
     char key_str[STAT_KEY_LEN];
     if (!arg) {
         return;
@@ -320,9 +306,9 @@ void process_proxy_funcstats(void *arg, ADD_STAT add_stats, void *c)
 
             // now grab the name key.
             const char *name = lua_tostring(L, -1);
-            snprintf(key_str, STAT_KEY_LEN - 1, "funcs_%s", name);
+            snprintf(key_str, STAT_KEY_LEN-1, "funcs_%s", name);
             APPEND_STAT(key_str, "%d", n);
-            snprintf(key_str, STAT_KEY_LEN - 1, "slots_%s", name);
+            snprintf(key_str, STAT_KEY_LEN-1, "slots_%s", name);
             APPEND_STAT(key_str, "%d", slots);
         } else {
             // TODO: It is safe to delete keys here. Slightly complex so low
@@ -333,8 +319,7 @@ void process_proxy_funcstats(void *arg, ADD_STAT add_stats, void *c)
     pthread_mutex_unlock(&ctx->sharedvm_lock);
 }
 
-void process_proxy_bestats(void *arg, ADD_STAT add_stats, void *c)
-{
+void process_proxy_bestats(void *arg, ADD_STAT add_stats, void *c) {
     char key_str[STAT_KEY_LEN];
     if (!arg) {
         return;
@@ -351,7 +336,7 @@ void process_proxy_bestats(void *arg, ADD_STAT add_stats, void *c)
         if (n != 0) {
             // now grab the name key.
             const char *name = lua_tostring(L, -1);
-            snprintf(key_str, STAT_KEY_LEN - 1, "bad_%s", name);
+            snprintf(key_str, STAT_KEY_LEN-1, "bad_%s", name);
             APPEND_STAT(key_str, "%d", n);
         } else {
             // delete keys of backends that are no longer bad or no longer
@@ -366,8 +351,7 @@ void process_proxy_bestats(void *arg, ADD_STAT add_stats, void *c)
 }
 
 // start the centralized lua state and config thread.
-void *proxy_init(bool use_uring, bool proxy_memprofile)
-{
+void *proxy_init(bool use_uring, bool proxy_memprofile) {
     proxy_ctx_t *ctx = calloc(1, sizeof(proxy_ctx_t));
     ctx->use_uring = use_uring;
     ctx->memprofile = proxy_memprofile;
@@ -440,8 +424,7 @@ void *proxy_init(bool use_uring, bool proxy_memprofile)
 }
 
 // Initialize the VM for an individual worker thread.
-void proxy_thread_init(void *ctx, LIBEVENT_THREAD *thr)
-{
+void proxy_thread_init(void *ctx, LIBEVENT_THREAD *thr) {
     assert(ctx != NULL);
     assert(thr != NULL);
 
@@ -499,8 +482,7 @@ void proxy_thread_init(void *ctx, LIBEVENT_THREAD *thr)
     proxy_init_event_thread(t, ctx, thr->base);
 }
 
-void proxy_submit_cb(io_queue_t *q)
-{
+void proxy_submit_cb(io_queue_t *q) {
     proxy_event_thread_t *e = ((proxy_ctx_t *)q->ctx)->proxy_io_thread;
     iop_head_t head;
     be_head_t w_head; // worker local stack.
@@ -553,18 +535,18 @@ void proxy_submit_cb(io_queue_t *q)
         pthread_mutex_unlock(&e->mutex);
 
         if (do_notify) {
-            // Signal to check queue.
+        // Signal to check queue.
 #ifdef USE_EVENTFD
-            uint64_t u = 1;
-            // TODO (v2): check result? is it ever possible to get a short write/failure
-            // for an eventfd?
-            if (write(e->event_fd, &u, sizeof(uint64_t)) != sizeof(uint64_t)) {
-                assert(1 == 0);
-            }
+        uint64_t u = 1;
+        // TODO (v2): check result? is it ever possible to get a short write/failure
+        // for an eventfd?
+        if (write(e->event_fd, &u, sizeof(uint64_t)) != sizeof(uint64_t)) {
+            assert(1 == 0);
+        }
 #else
-            if (write(e->notify_send_fd, "w", 1) <= 0) {
-                assert(1 == 0);
-            }
+        if (write(e->notify_send_fd, "w", 1) <= 0) {
+            assert(1 == 0);
+        }
 #endif
         }
     }
@@ -579,8 +561,7 @@ void proxy_submit_cb(io_queue_t *q)
 
 // This function handles return processing for the "old style" API:
 // currently just `mcp.internal()`
-void proxy_return_rctx_cb(io_pending_t *pending)
-{
+void proxy_return_rctx_cb(io_pending_t *pending) {
     io_pending_proxy_t *p = (io_pending_proxy_t *)pending;
     if (p->client_resp && p->client_resp->blen) {
         // FIXME: workaround for buffer memory being external to objects.
@@ -610,8 +591,7 @@ void proxy_return_rctx_cb(io_pending_t *pending)
 // so we need to release our iop and rctx.
 // - This can't happen unless we're doing extstore fetches.
 // - the request context is freed before connection processing resumes.
-void proxy_finalize_rctx_cb(io_pending_t *pending)
-{
+void proxy_finalize_rctx_cb(io_pending_t *pending) {
     io_pending_proxy_t *p = (io_pending_proxy_t *)pending;
     // TODO: need to remove from stack if subtype is p->active
 
@@ -627,8 +607,7 @@ void proxy_finalize_rctx_cb(io_pending_t *pending)
     }
 }
 
-int try_read_command_proxy(conn *c)
-{
+int try_read_command_proxy(conn *c) {
     char *el, *cont;
 
     if (c->rbytes == 0)
@@ -646,7 +625,8 @@ int try_read_command_proxy(conn *c)
                 ++ptr;
             }
 
-            if (ptr - c->rcurr > 100 || (strncmp(ptr, "get ", 4) && strncmp(ptr, "gets ", 5))) {
+            if (ptr - c->rcurr > 100 ||
+                (strncmp(ptr, "get ", 4) && strncmp(ptr, "gets ", 5))) {
 
                 conn_set_state(c, conn_closing);
                 return 1;
@@ -678,12 +658,12 @@ int try_read_command_proxy(conn *c)
     assert(c->rcurr <= (c->rbuf + c->rsize));
 
     return 1;
+
 }
 
 // Called when a connection is closed while in nread state reading a set
 // Must only be called with an active coroutine.
-void proxy_cleanup_conn(conn *c)
-{
+void proxy_cleanup_conn(conn *c) {
     assert(c->proxy_rctx);
     mcp_rcontext_t *rctx = c->proxy_rctx;
     assert(rctx->pending_reqs == 1);
@@ -694,8 +674,7 @@ void proxy_cleanup_conn(conn *c)
 }
 
 // we buffered a SET of some kind.
-void complete_nread_proxy(conn *c)
-{
+void complete_nread_proxy(conn *c) {
     assert(c != NULL);
 
     LIBEVENT_THREAD *thr = c->thread;
@@ -744,15 +723,13 @@ void complete_nread_proxy(conn *c)
 // Simple error wrapper for common failures.
 // lua_error() is a jump so this function never returns
 // for clarity add a 'return' after calls to this.
-void proxy_lua_error(lua_State *L, const char *s)
-{
+void proxy_lua_error(lua_State *L, const char *s) {
     lua_pushstring(L, s);
     lua_error(L);
 }
 
 // Need a custom function so we can prefix lua strings easily.
-void proxy_out_errstring(mc_resp *resp, char *type, const char *str)
-{
+void proxy_out_errstring(mc_resp *resp, char *type, const char *str) {
     size_t len;
     size_t prefix_len = strlen(type);
 
@@ -785,42 +762,39 @@ void proxy_out_errstring(mc_resp *resp, char *type, const char *str)
 // noreply mode from the response object is that the proxy can return strings
 // manually, so we have no way to obey what the original request wanted in
 // that case.
-static void _set_noreply_mode(mc_resp *resp, mcp_resp_t *r)
-{
+static void _set_noreply_mode(mc_resp *resp, mcp_resp_t *r) {
     switch (r->mode) {
-    case RESP_MODE_NORMAL:
-        break;
-    case RESP_MODE_NOREPLY:
-        // ascii noreply only threw egregious errors to client
-        if (r->status == MCMC_OK) {
-            resp->skip = true;
-        }
-        break;
-    case RESP_MODE_METAQUIET:
-        if (r->resp.code == MCMC_CODE_END) {
-            resp->skip = true;
-        } else if (r->cmd != CMD_MG && r->resp.code == MCMC_CODE_OK) {
-            // FIXME (v2): mcmc's parser needs to help us out a bit more
-            // here.
-            // This is a broken case in the protocol though; quiet mode
-            // ignores HD for mutations but not get.
-            resp->skip = true;
-        }
-        break;
-    default:
-        assert(1 == 0);
+        case RESP_MODE_NORMAL:
+            break;
+        case RESP_MODE_NOREPLY:
+            // ascii noreply only threw egregious errors to client
+            if (r->status == MCMC_OK) {
+                resp->skip = true;
+            }
+            break;
+        case RESP_MODE_METAQUIET:
+            if (r->resp.code == MCMC_CODE_END) {
+                resp->skip = true;
+            } else if (r->cmd != CMD_MG && r->resp.code == MCMC_CODE_OK) {
+                // FIXME (v2): mcmc's parser needs to help us out a bit more
+                // here.
+                // This is a broken case in the protocol though; quiet mode
+                // ignores HD for mutations but not get.
+                resp->skip = true;
+            }
+            break;
+        default:
+            assert(1 == 0);
     }
 }
 
-static void _proxy_run_rcontext_queues(mcp_rcontext_t *rctx)
-{
+static void _proxy_run_rcontext_queues(mcp_rcontext_t *rctx) {
     for (int x = 0; x < rctx->fgen->max_queues; x++) {
         mcp_run_rcontext_handle(rctx, x);
     }
 }
 
-static void _proxy_run_tresp_to_resp(mc_resp *tresp, mc_resp *resp)
-{
+static void _proxy_run_tresp_to_resp(mc_resp *tresp, mc_resp *resp) {
     // The internal cache handler has created a resp we want to swap in
     // here. It would be fastest to swap *resp's position in the
     // link but if the set is deep this would instead be slow, so
@@ -851,12 +825,11 @@ static void _proxy_run_tresp_to_resp(mc_resp *tresp, mc_resp *resp)
     resp->request_addr = tresp->request_addr;
     resp->request_addr_size = tresp->request_addr_size;
     resp->item = tresp->item; // will be populated if not extstore fetch
-    tresp->item = NULL;       // move ownership of the item to resp from tresp
+    tresp->item = NULL; // move ownership of the item to resp from tresp
     resp->skip = tresp->skip;
 }
 
-int proxy_run_rcontext(mcp_rcontext_t *rctx)
-{
+int proxy_run_rcontext(mcp_rcontext_t *rctx) {
     int nresults = 0;
     lua_State *Lc = rctx->Lc;
     assert(rctx->lua_narg != 0);
@@ -925,40 +898,39 @@ int proxy_run_rcontext(mcp_rcontext_t *rctx)
 
         int res = 0;
         switch (yield_type) {
-        case MCP_YIELD_INTERNAL:
-            // stack should be: rq, res
-            if (rctx->parent) {
-                LOGGER_LOG(NULL, LOG_PROXYEVENTS, LOGGER_PROXY_ERROR, NULL,
-                           "cannot run mcp.internal from a sub request");
-                rctx->pending_reqs--;
-                return LUA_ERRRUN;
-            } else {
-                res = mcplib_internal_run(rctx);
-                if (res == 0) {
-                    // stack should still be: rq, res
-                    // TODO: turn this function into a for loop that re-runs on
-                    // certain status codes, to avoid recursive depth here.
-                    // or maybe... a goto? :P
-                    proxy_run_rcontext(rctx);
-                } else if (res > 0) {
-                    // internal run queued for extstore.
+            case MCP_YIELD_INTERNAL:
+                // stack should be: rq, res
+                if (rctx->parent) {
+                    LOGGER_LOG(NULL, LOG_PROXYEVENTS, LOGGER_PROXY_ERROR, NULL, "cannot run mcp.internal from a sub request");
+                    rctx->pending_reqs--;
+                    return LUA_ERRRUN;
                 } else {
-                    assert(res < 0);
-                    proxy_out_errstring(resp, PROXY_SERVER_ERROR, "bad request");
+                    res = mcplib_internal_run(rctx);
+                    if (res == 0) {
+                        // stack should still be: rq, res
+                        // TODO: turn this function into a for loop that re-runs on
+                        // certain status codes, to avoid recursive depth here.
+                        // or maybe... a goto? :P
+                        proxy_run_rcontext(rctx);
+                    } else if (res > 0) {
+                        // internal run queued for extstore.
+                    } else {
+                        assert(res < 0);
+                        proxy_out_errstring(resp, PROXY_SERVER_ERROR, "bad request");
+                    }
                 }
-            }
-            break;
-        case MCP_YIELD_WAITCOND:
-        case MCP_YIELD_WAITHANDLE:
-            // Even if we're in WAITHANDLE, we want to dispatch any queued
-            // requests, so we still need to iterate the full set of qslots.
-            _proxy_run_rcontext_queues(rctx);
-            break;
-        case MCP_YIELD_SLEEP:
-            // Pause coroutine and do nothing. Alarm will resume.
-            break;
-        default:
-            abort();
+                break;
+            case MCP_YIELD_WAITCOND:
+            case MCP_YIELD_WAITHANDLE:
+                // Even if we're in WAITHANDLE, we want to dispatch any queued
+                // requests, so we still need to iterate the full set of qslots.
+                _proxy_run_rcontext_queues(rctx);
+                break;
+            case MCP_YIELD_SLEEP:
+                // Pause coroutine and do nothing. Alarm will resume.
+                break;
+            default:
+                abort();
         }
 
     } else {
@@ -986,8 +958,7 @@ int proxy_run_rcontext(mcp_rcontext_t *rctx)
 // anyway.
 #define MAX_CMD_PREFIX 20
 
-static void proxy_process_command(conn *c, char *command, size_t cmdlen, bool multiget)
-{
+static void proxy_process_command(conn *c, char *command, size_t cmdlen, bool multiget) {
     assert(c != NULL);
     LIBEVENT_THREAD *thr = c->thread;
     struct proxy_hook *hooks = thr->proxy_hooks;
@@ -1039,10 +1010,10 @@ static void proxy_process_command(conn *c, char *command, size_t cmdlen, bool mu
         // For now this means we have to null-terminate the command string,
         // then call into text protocol handler.
         // FIXME (v2): use a ptr or something; don't like this code.
-        if (cmdlen > 1 && command[cmdlen - 2] == '\r') {
-            command[cmdlen - 2] = '\0';
+        if (cmdlen > 1 && command[cmdlen-2] == '\r') {
+            command[cmdlen-2] = '\0';
         } else {
-            command[cmdlen - 1] = '\0';
+            command[cmdlen-1] = '\0';
         }
         // lets nread_proxy know we're in ascii mode.
         c->proxy_rctx = NULL;
@@ -1089,8 +1060,7 @@ static void proxy_process_command(conn *c, char *command, size_t cmdlen, bool mu
                 cur += 2;
 
                 *cur = '\0';
-                P_DEBUG("%s: new multiget sub request: %s [%u/%u]\n", __func__, temp, keyoff,
-                        pr.klen);
+                P_DEBUG("%s: new multiget sub request: %s [%u/%u]\n", __func__, temp, keyoff, pr.klen);
                 proxy_process_command(c, temp, cur - temp, PROCESS_MULTIGET);
             }
 
@@ -1215,8 +1185,7 @@ static void proxy_process_command(conn *c, char *command, size_t cmdlen, bool mu
     lua_settop(L, 0); // clear any junk from the main thread.
 }
 
-mcp_resp_t *mcp_prep_bare_resobj(lua_State *L, LIBEVENT_THREAD *t)
-{
+mcp_resp_t *mcp_prep_bare_resobj(lua_State *L, LIBEVENT_THREAD *t) {
     mcp_resp_t *r = lua_newuserdatauv(L, sizeof(mcp_resp_t), 0);
     // FIXME (v2): is this memset still necessary? I was using it for
     // debugging.
@@ -1231,8 +1200,7 @@ mcp_resp_t *mcp_prep_bare_resobj(lua_State *L, LIBEVENT_THREAD *t)
     return r;
 }
 
-void mcp_set_resobj(mcp_resp_t *r, mcp_request_t *rq, mcp_backend_t *be, LIBEVENT_THREAD *t)
-{
+void mcp_set_resobj(mcp_resp_t *r, mcp_request_t *rq, mcp_backend_t *be, LIBEVENT_THREAD *t) {
     memset(r, 0, sizeof(mcp_resp_t));
     r->thread = t;
     assert(r->thread != NULL);
@@ -1263,21 +1231,19 @@ void mcp_set_resobj(mcp_resp_t *r, mcp_request_t *rq, mcp_backend_t *be, LIBEVEN
     r->be = be;
 }
 
-void mcp_resp_set_elapsed(mcp_resp_t *r)
-{
+void mcp_resp_set_elapsed(mcp_resp_t *r) {
     struct timeval end;
     // stamp the elapsed time into the response object.
     gettimeofday(&end, NULL);
-    r->elapsed = (end.tv_sec - r->start.tv_sec) * 1000000 + (end.tv_usec - r->start.tv_usec);
+    r->elapsed = (end.tv_sec - r->start.tv_sec) * 1000000 +
+        (end.tv_usec - r->start.tv_usec);
 }
 
 // Used for any cases where we're queueing requests to the IO subsystem.
 // NOTE: it's not currently possible to limit the memory used by the IO
 // object cache. So this check is redundant, and any callers may proceed
 // as though it is successful.
-io_pending_proxy_t *mcp_queue_rctx_io(mcp_rcontext_t *rctx, mcp_request_t *rq, mcp_backend_t *be,
-                                      mcp_resp_t *r)
-{
+io_pending_proxy_t *mcp_queue_rctx_io(mcp_rcontext_t *rctx, mcp_request_t *rq, mcp_backend_t *be, mcp_resp_t *r) {
     conn *c = rctx->c;
     io_queue_t *q = thread_io_queue_get(rctx->fgen->thread, IO_QUEUE_PROXY);
     io_pending_proxy_t *p = do_cache_alloc(c->thread->io_cache);
@@ -1320,8 +1286,7 @@ io_pending_proxy_t *mcp_queue_rctx_io(mcp_rcontext_t *rctx, mcp_request_t *rq, m
 }
 
 // DO NOT call this method frequently! globally locked!
-void mcp_sharedvm_delta(proxy_ctx_t *ctx, int tidx, const char *name, int delta)
-{
+void mcp_sharedvm_delta(proxy_ctx_t *ctx, int tidx, const char *name, int delta) {
     lua_State *L = ctx->proxy_sharedvm;
     pthread_mutex_lock(&ctx->sharedvm_lock);
 
@@ -1338,8 +1303,7 @@ void mcp_sharedvm_delta(proxy_ctx_t *ctx, int tidx, const char *name, int delta)
     pthread_mutex_unlock(&ctx->sharedvm_lock);
 }
 
-void mcp_sharedvm_remove(proxy_ctx_t *ctx, int tidx, const char *name)
-{
+void mcp_sharedvm_remove(proxy_ctx_t *ctx, int tidx, const char *name) {
     lua_State *L = ctx->proxy_sharedvm;
     pthread_mutex_lock(&ctx->sharedvm_lock);
 
@@ -1357,8 +1321,7 @@ void mcp_sharedvm_remove(proxy_ctx_t *ctx, int tidx, const char *name)
 // signal the config thread to remove a final reference and collect garbage to
 // remove the global object.
 
-static void mcp_gobj_enqueue(proxy_ctx_t *ctx, struct mcp_globalobj_s *g)
-{
+static void mcp_gobj_enqueue(proxy_ctx_t *ctx, struct mcp_globalobj_s *g) {
     pthread_mutex_lock(&ctx->manager_lock);
     STAILQ_INSERT_TAIL(&ctx->manager_head, g, next);
     pthread_cond_signal(&ctx->manager_cond);
@@ -1367,8 +1330,7 @@ static void mcp_gobj_enqueue(proxy_ctx_t *ctx, struct mcp_globalobj_s *g)
 
 // References the object, initializing the self-reference if necessary.
 // Call from config thread, with global object on top of stack.
-void mcp_gobj_ref(lua_State *L, struct mcp_globalobj_s *g)
-{
+void mcp_gobj_ref(lua_State *L, struct mcp_globalobj_s *g) {
     pthread_mutex_lock(&g->lock);
     if (g->self_ref == 0) {
         // Initialization requires a small dance:
@@ -1392,8 +1354,7 @@ void mcp_gobj_ref(lua_State *L, struct mcp_globalobj_s *g)
     pthread_mutex_unlock(&g->lock);
 }
 
-void mcp_gobj_unref(proxy_ctx_t *ctx, struct mcp_globalobj_s *g)
-{
+void mcp_gobj_unref(proxy_ctx_t *ctx, struct mcp_globalobj_s *g) {
     pthread_mutex_lock(&g->lock);
     g->refcount--;
     if (g->refcount == 0) {
@@ -1402,42 +1363,41 @@ void mcp_gobj_unref(proxy_ctx_t *ctx, struct mcp_globalobj_s *g)
     pthread_mutex_unlock(&g->lock);
 }
 
-void mcp_gobj_finalize(struct mcp_globalobj_s *g)
-{
+void mcp_gobj_finalize(struct mcp_globalobj_s *g) {
     pthread_mutex_destroy(&g->lock);
 }
 
-static void *mcp_profile_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
-{
+static void *mcp_profile_alloc(void *ud, void *ptr, size_t osize,
+                                            size_t nsize) {
     struct mcp_memprofile *prof = ud;
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     enum mcp_memprofile_types t = mcp_memp_free;
     if (ptr == NULL) {
         switch (osize) {
-        case LUA_TSTRING:
-            t = mcp_memp_string;
-            //fprintf(stderr, "alloc string: %ld\n", nsize);
-            break;
-        case LUA_TTABLE:
-            t = mcp_memp_table;
-            //fprintf(stderr, "alloc table: %ld\n", nsize);
-            break;
-        case LUA_TFUNCTION:
-            t = mcp_memp_func;
-            //fprintf(stderr, "alloc func: %ld\n", nsize);
-            break;
-        case LUA_TUSERDATA:
-            t = mcp_memp_userdata;
-            //fprintf(stderr, "alloc userdata: %ld\n", nsize);
-            break;
-        case LUA_TTHREAD:
-            t = mcp_memp_thread;
-            //fprintf(stderr, "alloc thread: %ld\n", nsize);
-            break;
-        default:
-            t = mcp_memp_default;
-            //fprintf(stderr, "alloc osize: %ld nsize: %ld\n", osize, nsize);
+            case LUA_TSTRING:
+                t = mcp_memp_string;
+                //fprintf(stderr, "alloc string: %ld\n", nsize);
+                break;
+            case LUA_TTABLE:
+                t = mcp_memp_table;
+                //fprintf(stderr, "alloc table: %ld\n", nsize);
+                break;
+            case LUA_TFUNCTION:
+                t = mcp_memp_func;
+                //fprintf(stderr, "alloc func: %ld\n", nsize);
+                break;
+            case LUA_TUSERDATA:
+                t = mcp_memp_userdata;
+                //fprintf(stderr, "alloc userdata: %ld\n", nsize);
+                break;
+            case LUA_TTHREAD:
+                t = mcp_memp_thread;
+                //fprintf(stderr, "alloc thread: %ld\n", nsize);
+                break;
+            default:
+                t = mcp_memp_default;
+                //fprintf(stderr, "alloc osize: %ld nsize: %ld\n", osize, nsize);
         }
         prof->allocs[t]++;
         prof->alloc_bytes[t] += nsize;
@@ -1454,18 +1414,24 @@ static void *mcp_profile_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 
     if (now.tv_sec != prof->last_status.tv_sec) {
         prof->last_status.tv_sec = now.tv_sec;
-        fprintf(
-            stderr,
-            "MEMPROF[%d]:\tstring[%llu][%llu] table[%llu][%llu] func[%llu][%llu] udata[%llu][%llu] "
-            "thr[%llu][%llu] def[%llu][%llu] realloc[%llu][%llu] free[%llu][%llu]\n",
-            prof->id, (unsigned long long)prof->allocs[1], (unsigned long long)prof->alloc_bytes[1],
-            (unsigned long long)prof->allocs[2], (unsigned long long)prof->alloc_bytes[2],
-            (unsigned long long)prof->allocs[3], (unsigned long long)prof->alloc_bytes[3],
-            (unsigned long long)prof->allocs[4], (unsigned long long)prof->alloc_bytes[4],
-            (unsigned long long)prof->allocs[5], (unsigned long long)prof->alloc_bytes[5],
-            (unsigned long long)prof->allocs[6], (unsigned long long)prof->alloc_bytes[6],
-            (unsigned long long)prof->allocs[7], (unsigned long long)prof->alloc_bytes[7],
-            (unsigned long long)prof->allocs[0], (unsigned long long)prof->alloc_bytes[0]);
+        fprintf(stderr, "MEMPROF[%d]:\tstring[%llu][%llu] table[%llu][%llu] func[%llu][%llu] udata[%llu][%llu] thr[%llu][%llu] def[%llu][%llu] realloc[%llu][%llu] free[%llu][%llu]\n",
+                prof->id,
+                (unsigned long long)prof->allocs[1],
+                (unsigned long long)prof->alloc_bytes[1],
+                (unsigned long long)prof->allocs[2],
+                (unsigned long long)prof->alloc_bytes[2],
+                (unsigned long long)prof->allocs[3],
+                (unsigned long long)prof->alloc_bytes[3],
+                (unsigned long long)prof->allocs[4],
+                (unsigned long long)prof->alloc_bytes[4],
+                (unsigned long long)prof->allocs[5],
+                (unsigned long long)prof->alloc_bytes[5],
+                (unsigned long long)prof->allocs[6],
+                (unsigned long long)prof->alloc_bytes[6],
+                (unsigned long long)prof->allocs[7],
+                (unsigned long long)prof->alloc_bytes[7],
+                (unsigned long long)prof->allocs[0],
+                (unsigned long long)prof->alloc_bytes[0]);
         for (int x = 0; x < 8; x++) {
             prof->allocs[x] = 0;
             prof->alloc_bytes[x] = 0;
@@ -1481,8 +1447,7 @@ static void *mcp_profile_alloc(void *ud, void *ptr, size_t osize, size_t nsize)
 }
 
 // Common lua debug command.
-__attribute__((unused)) void dump_stack(lua_State *L, const char *msg)
-{
+__attribute__((unused)) void dump_stack(lua_State *L, const char *msg) {
     int top = lua_gettop(L);
     int i = 1;
     fprintf(stderr, "--TOP OF STACK [%d] | %s\n", top, msg);
@@ -1496,8 +1461,7 @@ __attribute__((unused)) void dump_stack(lua_State *L, const char *msg)
                 if (type == LUA_TUSERDATA) {
                     udata = lua_touserdata(L, i);
                 }
-                fprintf(stderr, "--|%d| [%s] (%s) [ptr: %p]\n", i, lua_typename(L, type),
-                        lua_tostring(L, -1), udata);
+                fprintf(stderr, "--|%d| [%s] (%s) [ptr: %p]\n", i, lua_typename(L, type), lua_tostring(L, -1), udata);
                 lua_pop(L, 2);
                 continue;
             }
@@ -1519,8 +1483,7 @@ __attribute__((unused)) void dump_stack(lua_State *L, const char *msg)
 // Nice to haves:
 // - summarize counts for each metatable (easy enough to do from logging)
 // - use a less noisy stack dump instead of calling dump_stack()
-__attribute__((unused)) void dump_registry(lua_State *L, const char *msg)
-{
+__attribute__((unused)) void dump_registry(lua_State *L, const char *msg) {
     int ref_size = lua_rawlen(L, LUA_REGISTRYINDEX);
     fprintf(stderr, "--LUA REGISTRY TABLE [%d] | %s\n", ref_size, msg);
     // walk registry
@@ -1551,7 +1514,7 @@ __attribute__((unused)) void dump_registry(lua_State *L, const char *msg)
     fprintf(stderr, "### UDATA\t[%d]\n", udata);
     fprintf(stderr, "### NUMBER\t[%d]\n", number);
     fprintf(stderr, "### STRING\t[%d]\n", string);
-    fprintf(stderr, "### FUNCTION\t[%d]\n", function);
+    fprintf(stderr, "### FUNCTION\t[%d]\n", function );
     fprintf(stderr, "### TABLE\t[%d]\n", table);
     fprintf(stderr, "-----------------\n");
 }
@@ -1559,8 +1522,7 @@ __attribute__((unused)) void dump_registry(lua_State *L, const char *msg)
 // Searches for a function generator with a specific name attached.
 // Adding breakpoints on the print lines lets you inspect the fgen and its
 // slots.
-__attribute__((unused)) void dump_funcgen(lua_State *L, const char *name, const char *msg)
-{
+__attribute__((unused)) void dump_funcgen(lua_State *L, const char *name, const char *msg) {
     int ref_size = lua_rawlen(L, LUA_REGISTRYINDEX);
     fprintf(stderr, "--LUA FUNCGEN FINDER [%d] | %s\n", ref_size, msg);
     // walk registry
@@ -1590,24 +1552,20 @@ __attribute__((unused)) void dump_funcgen(lua_State *L, const char *name, const 
     fprintf(stderr, "-----------------\n");
 }
 
-static void dump_pool_info(mcp_pool_t *p)
-{
-    fprintf(stderr, "--pool: [%s] size: [%d] be_total: [%d] rc: [%d] io: [%d]\n", p->beprefix,
-            p->pool_size, p->pool_be_total, p->g.refcount, p->use_iothread);
+static void dump_pool_info(mcp_pool_t *p) {
+    fprintf(stderr, "--pool: [%s] size: [%d] be_total: [%d] rc: [%d] io: [%d]\n",
+            p->beprefix, p->pool_size, p->pool_be_total, p->g.refcount, p->use_iothread);
 
     for (int x = 0; x < p->pool_be_total; x++) {
         mcp_backend_t *be = p->pool[x].be;
         // Dumb: pool_be_total is wrong if pool is using iothread. Why?
         if (be != NULL) {
-            fprintf(stderr, "  --be[%d] label: [%s] name: [%s] conns: [%d] depth: [%d]\n", x,
-                    be->label, be->name, be->conncount, be->depth);
+            fprintf(stderr, "  --be[%d] label: [%s] name: [%s] conns: [%d] depth: [%d]\n",
+                    x, be->label, be->name, be->conncount, be->depth);
             for (int i = 0; i < be->conncount; i++) {
                 struct mcp_backendconn_s *bec = &be->be[i];
-                fprintf(stderr,
-                        "    --bec[%d] bad: [%d] failcnt: [%d] depth: [%d] pendread: [%d] state: "
-                        "[%d] can_write[%d] write_event[%d]\n",
-                        i, bec->bad, bec->failed_count, bec->depth, bec->pending_read, bec->state,
-                        bec->can_write, event_pending(&bec->timeout_event, EV_WRITE, NULL));
+                fprintf(stderr, "    --bec[%d] bad: [%d] failcnt: [%d] depth: [%d] pendread: [%d] state: [%d] can_write[%d] write_event[%d]\n",
+                        i, bec->bad, bec->failed_count, bec->depth, bec->pending_read, bec->state, bec->can_write, event_pending(&bec->timeout_event, EV_WRITE, NULL));
             }
         }
     }
@@ -1618,8 +1576,7 @@ static void dump_pool_info(mcp_pool_t *p)
 // If given the config thread, it should find the main pools
 // If given a worker thread, it will look for the pool proxy objects and find
 // the main pools that way.
-__attribute__((unused)) void dump_pools(lua_State *L, const char *msg)
-{
+__attribute__((unused)) void dump_pools(lua_State *L, const char *msg) {
     int ref_size = lua_rawlen(L, LUA_REGISTRYINDEX);
     fprintf(stderr, "--LUA POOL DUMPER [%d] | %s\n", ref_size, msg);
     // walk registry
@@ -1641,4 +1598,5 @@ __attribute__((unused)) void dump_pools(lua_State *L, const char *msg)
         lua_pop(L, 1); // drop value
     }
     fprintf(stderr, "-----------------\n");
+
 }
