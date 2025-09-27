@@ -23,7 +23,7 @@ struct extstore_stats {
     uint64_t page_count; /* total page count */
     uint64_t page_evictions;
     uint64_t page_reclaims;
-    uint64_t page_size; /* size in bytes per page (supplied by caller) */
+    uint64_t page_size;  /* size in bytes per page (supplied by caller) */
     uint64_t pages_free; /* currently unallocated/unused pages */
     uint64_t pages_used;
     uint64_t objects_evicted;
@@ -32,8 +32,8 @@ struct extstore_stats {
     uint64_t objects_used; /* total number of objects stored */
     uint64_t bytes_evicted;
     uint64_t bytes_written;
-    uint64_t bytes_read; /* wbuf - read -> bytes read from storage */
-    uint64_t bytes_used; /* total number of bytes stored */
+    uint64_t bytes_read;       /* wbuf - read -> bytes read from storage */
+    uint64_t bytes_used;       /* total number of bytes stored */
     uint64_t bytes_fragmented; /* see above comment */
     uint64_t io_queue;
     struct extstore_page_data *page_data;
@@ -45,10 +45,10 @@ struct extstore_stats {
 struct extstore_conf {
     unsigned int page_size; // ideally 64-256M in size
     unsigned int page_count;
-    unsigned int page_buckets; // number of different writeable pages
+    unsigned int page_buckets;      // number of different writeable pages
     unsigned int free_page_buckets; // buckets of dedicated pages (see code)
-    unsigned int wbuf_size; // must divide cleanly into page_size
-    unsigned int wbuf_count; // this might get locked to "2 per active page"
+    unsigned int wbuf_size;         // must divide cleanly into page_size
+    unsigned int wbuf_count;        // this might get locked to "2 per active page"
     unsigned int io_threadcount;
     unsigned int io_depth; // with normal I/O, hits locks less. req'd for AIO
 };
@@ -56,9 +56,9 @@ struct extstore_conf {
 struct extstore_conf_file {
     unsigned int page_count;
     char *file;
-    int fd; // internal usage
-    uint64_t offset; // internal usage
-    unsigned int bucket; // free page bucket
+    int fd;                   // internal usage
+    uint64_t offset;          // internal usage
+    unsigned int bucket;      // free page bucket
     unsigned int free_bucket; // specialized free bucket
     struct extstore_conf_file *next;
 };
@@ -78,13 +78,13 @@ typedef void (*obj_io_cb)(void *e, obj_io *io, int ret);
 struct _obj_io {
     void *data; /* user supplied data pointer */
     struct _obj_io *next;
-    char *buf;  /* buffer of data to read or write to */
-    struct iovec *iov; /* alternatively, use this iovec */
-    unsigned int iovcnt; /* number of IOV's */
-    unsigned int page_version;     /* page version for read mode */
-    unsigned int len;     /* for both modes */
-    unsigned int offset;  /* for read mode */
-    unsigned short page_id; /* for read mode */
+    char *buf;                 /* buffer of data to read or write to */
+    struct iovec *iov;         /* alternatively, use this iovec */
+    unsigned int iovcnt;       /* number of IOV's */
+    unsigned int page_version; /* page version for read mode */
+    unsigned int len;          /* for both modes */
+    unsigned int offset;       /* for read mode */
+    unsigned short page_id;    /* for read mode */
     enum obj_io_mode mode;
     /* callback pointers? */
     obj_io_cb cb;
@@ -102,7 +102,8 @@ enum extstore_res {
 };
 
 const char *extstore_err(enum extstore_res res);
-void *extstore_init(struct extstore_conf_file *fh, struct extstore_conf *cf, enum extstore_res *res);
+void *extstore_init(struct extstore_conf_file *fh, struct extstore_conf *cf,
+                    enum extstore_res *res);
 int extstore_write_request(void *ptr, unsigned int bucket, unsigned int free_bucket, obj_io *io);
 void extstore_write(void *ptr, obj_io *io);
 int extstore_submit(void *ptr, obj_io *io);
@@ -112,7 +113,8 @@ int extstore_submit_bg(void *ptr, obj_io *io);
  * fragmentation without it.
  */
 int extstore_check(void *ptr, unsigned int page_id, uint64_t page_version);
-int extstore_delete(void *ptr, unsigned int page_id, uint64_t page_version, unsigned int count, unsigned int bytes);
+int extstore_delete(void *ptr, unsigned int page_id, uint64_t page_version, unsigned int count,
+                    unsigned int bytes);
 void extstore_get_stats(void *ptr, struct extstore_stats *st);
 /* add page data array to a stats structure.
  * caller must allocate its stats.page_data memory first.

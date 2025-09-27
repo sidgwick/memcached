@@ -1,8 +1,8 @@
 #ifndef MCMC_HEADER
 #define MCMC_HEADER
 
-#include <sys/uio.h>
 #include <stdint.h>
+#include <sys/uio.h>
 
 // Allow exposing normally static functions to a test suite running in a
 // different module.
@@ -48,12 +48,12 @@
 #define MCMC_RESP_END 105
 #define MCMC_RESP_VERSION 106
 #define MCMC_RESP_NUMERIC 107 // for weird incr/decr syntax.
-#define MCMC_RESP_ERRMSG 108 // ERROR, CLIENT_ERROR, SERVER_ERRROR
-#define MCMC_RESP_FAIL 109 // Complete failure to parse, garbage, etc
+#define MCMC_RESP_ERRMSG 108  // ERROR, CLIENT_ERROR, SERVER_ERRROR
+#define MCMC_RESP_FAIL 109    // Complete failure to parse, garbage, etc
 
 #define MCMC_OPTION_BLANK 0
 #define MCMC_OPTION_NONBLOCK 1
-#define MCMC_OPTION_TCP_KEEPALIVE (1<<1)
+#define MCMC_OPTION_TCP_KEEPALIVE (1 << 1)
 
 // convenience defines. if you want to save RAM you can set these smaller and
 // error handler will only copy what you ask for.
@@ -68,10 +68,10 @@
 typedef struct mcmc_resp_s {
     short type;
     short code;
-    char *value; // pointer to start of value in buffer.
-    size_t reslen; // full length of the response line
+    char *value;      // pointer to start of value in buffer.
+    size_t reslen;    // full length of the response line
     size_t vlen_read; // amount of value that was in supplied buffer.
-    size_t vlen; // reslen + vlen is the full length of the response.
+    size_t vlen;      // reslen + vlen is the full length of the response.
     union {
         // META response
         struct {
@@ -98,11 +98,11 @@ typedef struct mcmc_resp_s {
 
 #define MCMC_PARSER_MAX_TOKENS 24
 #define MCMC_PARSER_MFLAG_HAS_SPACE (1)
-#define MCMC_PARSER_MFLAG_NOREPLY (1<<1)
+#define MCMC_PARSER_MFLAG_NOREPLY (1 << 1)
 
 typedef struct mcmc_tokenizer_s {
     uint8_t ntokens;
-    uint8_t mstart; // token where meta flags begin
+    uint8_t mstart;                          // token where meta flags begin
     uint16_t tokens[MCMC_PARSER_MAX_TOKENS]; // offsets for start of each token
     uint64_t metaflags;
 } mcmc_tokenizer_t;
@@ -112,11 +112,11 @@ typedef struct mcmc_req_s {
     uint8_t command;
     uint8_t cmd_type; // command class.
     // FIXME: see if we can map this from command or CMD_TYPE
-    uint8_t keytoken; // because GAT. sigh. also cmds without a key.
-    uint8_t klen; // length of key.
+    uint8_t keytoken;  // because GAT. sigh. also cmds without a key.
+    uint8_t klen;      // length of key.
     uint8_t modeflags; // special indicators (noreply/etc)
-    int16_t llen; // full length of the protocol line
-    int32_t vlen; // length of the value if there is one
+    int16_t llen;      // full length of the protocol line
+    int32_t vlen;      // length of the value if there is one
 } mcmc_req_t;
 
 int mcmc_fd(void *c);
@@ -159,7 +159,8 @@ int mcmc_toktou32(const char *t, size_t len, uint32_t *out);
 int mcmc_toktou64(const char *t, size_t len, uint64_t *out);
 int mcmc_tokto32(const char *t, size_t len, int32_t *out);
 int mcmc_tokto64(const char *t, size_t len, int64_t *out);
-int _mcmc_tokenize_meta(mcmc_tokenizer_t *t, const char *line, size_t len, const int mstart, const int max);
+int _mcmc_tokenize_meta(mcmc_tokenizer_t *t, const char *line, size_t len, const int mstart,
+                        const int max);
 int _mcmc_token_len(const char *line, mcmc_tokenizer_t *t, size_t token);
 const char *_mcmc_token(const char *line, mcmc_tokenizer_t *t, size_t token, int *len);
 #endif

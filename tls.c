@@ -3,11 +3,11 @@
 #ifdef TLS
 
 #include "tls.h"
-#include <string.h>
-#include <sysexits.h>
-#include <sys/param.h>
-#include <openssl/ssl.h>
 #include <openssl/err.h>
+#include <openssl/ssl.h>
+#include <string.h>
+#include <sys/param.h>
+#include <sysexits.h>
 
 /* constant session ID context for application-level SSL session scoping.
  * used in server-side SSL session caching, when enabled. */
@@ -29,15 +29,18 @@ static pthread_mutex_t ssl_ctx_lock = PTHREAD_MUTEX_INITIALIZER;
 const unsigned ERROR_MSG_SIZE = 64;
 const size_t SSL_ERROR_MSG_SIZE = 256;
 
-static void SSL_LOCK(void) {
+static void SSL_LOCK(void)
+{
     pthread_mutex_lock(&(ssl_ctx_lock));
 }
 
-static void SSL_UNLOCK(void) {
+static void SSL_UNLOCK(void)
+{
     pthread_mutex_unlock(&(ssl_ctx_lock));
 }
 
-void *ssl_accept(conn *c, int sfd, bool *fail) {
+void *ssl_accept(conn *c, int sfd, bool *fail)
+{
     SSL *ssl = NULL;
     if (c->ssl_enabled) {
         assert(IS_TCP(c->transport) && settings.ssl_enabled);
@@ -67,7 +70,7 @@ void *ssl_accept(conn *c, int sfd, bool *fail) {
             SSL_set_verify(ssl, SSL_VERIFY_NONE, NULL);
         } else if (c->ssl_enabled == MC_SSL_ENABLED_PEER) {
             // Force peer validation for this socket.
-            SSL_set_verify(ssl, SSL_VERIFY_PEER|SSL_VERIFY_FAIL_IF_NO_PEER_CERT, NULL);
+            SSL_set_verify(ssl, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, NULL);
         }
 
         ERR_clear_error();
@@ -82,15 +85,15 @@ void *ssl_accept(conn *c, int sfd, bool *fail) {
                 // SYSCALL specifically means we need to check errno/strerror.
                 // Else we need to look at the main error stack.
                 if (err == SSL_ERROR_SYSCALL) {
-                    LOGGER_LOG(NULL, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR,
-                            NULL, c->sfd, strerror(errno));
+                    LOGGER_LOG(NULL, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR, NULL, c->sfd,
+                               strerror(errno));
                 } else {
                     char ssl_err[SSL_ERROR_MSG_SIZE];
                     // OpenSSL internal error. One or more, but lets only care about
                     // the top error for now.
                     print_ssl_error(ssl_err, SSL_ERROR_MSG_SIZE);
-                    LOGGER_LOG(NULL, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR,
-                            NULL, c->sfd, ssl_err);
+                    LOGGER_LOG(NULL, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR, NULL, c->sfd,
+                               ssl_err);
                 }
                 ERR_clear_error();
                 SSL_free(ssl);
@@ -122,7 +125,8 @@ void *ssl_accept(conn *c, int sfd, bool *fail) {
 // TODO: add int offset, and find the nth NID here.
 // or different function that accepts a string, then does etc?
 // Caller _must immediately_ use the string and not store the pointer.
-const unsigned char *ssl_get_peer_cn(conn *c, int *len) {
+const unsigned char *ssl_get_peer_cn(conn *c, int *len)
+{
     if (!c->ssl) {
         return NULL;
     }
@@ -158,8 +162,9 @@ const unsigned char *ssl_get_peer_cn(conn *c, int *len) {
  * Reads decrypted data from the underlying BIO read buffers,
  * which reads from the socket.
  */
-static ssize_t ssl_read(conn *c, void *buf, size_t count) {
-    assert (c != NULL);
+static ssize_t ssl_read(conn *c, void *buf, size_t count)
+{
+    assert(c != NULL);
     /* TODO : document the state machine interactions for SSL_read with
         non-blocking sockets/ SSL re-negotiations
     */
@@ -174,15 +179,15 @@ static ssize_t ssl_read(conn *c, void *buf, size_t count) {
             return 0;
         } else if (err == SSL_ERROR_SYSCALL) {
             // need to rely on errno to find out what happened
-            LOGGER_LOG(c->thread->l, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR,
-                    NULL, c->sfd, strerror(errno));
+            LOGGER_LOG(c->thread->l, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR, NULL, c->sfd,
+                       strerror(errno));
         } else if (ret != 0) {
             char ssl_err[SSL_ERROR_MSG_SIZE];
             // OpenSSL internal error. One or more, but lets only care about
             // the top error for now.
             print_ssl_error(ssl_err, SSL_ERROR_MSG_SIZE);
-            LOGGER_LOG(c->thread->l, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR,
-                    NULL, c->sfd, ssl_err);
+            LOGGER_LOG(c->thread->l, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR, NULL, c->sfd,
+                       ssl_err);
             STATS_LOCK();
             stats.ssl_proto_errors++;
             STATS_UNLOCK();
@@ -197,8 +202,9 @@ static ssize_t ssl_read(conn *c, void *buf, size_t count) {
  * Writes data to the underlying BIO write buffers,
  * which encrypt and write them to the socket.
  */
-static ssize_t ssl_write(conn *c, void *buf, size_t count) {
-    assert (c != NULL);
+static ssize_t ssl_write(conn *c, void *buf, size_t count)
+{
+    assert(c != NULL);
 
     ssize_t ret = SSL_write(c->ssl, buf, count);
     if (ret <= 0) {
@@ -210,15 +216,15 @@ static ssize_t ssl_write(conn *c, void *buf, size_t count) {
             return 0;
         } else if (err == SSL_ERROR_SYSCALL) {
             // need to rely on errno to find out what happened
-            LOGGER_LOG(c->thread->l, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR,
-                    NULL, c->sfd, strerror(errno));
+            LOGGER_LOG(c->thread->l, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR, NULL, c->sfd,
+                       strerror(errno));
         } else if (ret != 0) {
             char ssl_err[SSL_ERROR_MSG_SIZE];
             // OpenSSL internal error. One or more, but lets only care about
             // the top error for now.
             print_ssl_error(ssl_err, SSL_ERROR_MSG_SIZE);
-            LOGGER_LOG(c->thread->l, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR,
-                    NULL, c->sfd, ssl_err);
+            LOGGER_LOG(c->thread->l, LOG_CONNEVENTS, LOGGER_CONNECTION_TLSERROR, NULL, c->sfd,
+                       ssl_err);
             STATS_LOCK();
             stats.ssl_proto_errors++;
             STATS_UNLOCK();
@@ -231,8 +237,9 @@ static ssize_t ssl_write(conn *c, void *buf, size_t count) {
 /*
  * SSL sendmsg implementation. Perform a SSL_write.
  */
-static ssize_t ssl_sendmsg(conn *c, struct msghdr *msg, int flags) {
-    assert (c != NULL);
+static ssize_t ssl_sendmsg(conn *c, struct msghdr *msg, int flags)
+{
+    assert(c != NULL);
     size_t buf_remain = settings.ssl_wbuf_size;
     size_t bytes = 0;
     size_t to_copy;
@@ -253,7 +260,7 @@ static ssize_t ssl_sendmsg(conn *c, struct msghdr *msg, int flags) {
         size_t len = msg->msg_iov[i].iov_len;
         to_copy = len < buf_remain ? len : buf_remain;
 
-        memcpy(bp + bytes, (void*)msg->msg_iov[i].iov_base, to_copy);
+        memcpy(bp + bytes, (void *)msg->msg_iov[i].iov_base, to_copy);
         buf_remain -= to_copy;
         bytes += to_copy;
         if (buf_remain == 0)
@@ -268,7 +275,8 @@ static ssize_t ssl_sendmsg(conn *c, struct msghdr *msg, int flags) {
 /*
  * Prints an SSL error into the buff, if there's any.
  */
-static void print_ssl_error(char *buff, size_t len) {
+static void print_ssl_error(char *buff, size_t len)
+{
     unsigned long err;
     if ((err = ERR_get_error()) != 0) {
         ERR_error_string_n(err, buff, len);
@@ -280,14 +288,13 @@ static void print_ssl_error(char *buff, size_t len) {
  * @return whether certificates are successfully loaded and verified or not.
  * @param error_msg contains the error when unsuccessful.
  */
-static bool load_server_certificates(char **errmsg) {
+static bool load_server_certificates(char **errmsg)
+{
     bool success = false;
 
     const size_t CRLF_NULLCHAR_LEN = 3;
-    char *error_msg = malloc(MAXPATHLEN + ERROR_MSG_SIZE +
-        SSL_ERROR_MSG_SIZE);
-    size_t errmax = MAXPATHLEN + ERROR_MSG_SIZE + SSL_ERROR_MSG_SIZE -
-        CRLF_NULLCHAR_LEN;
+    char *error_msg = malloc(MAXPATHLEN + ERROR_MSG_SIZE + SSL_ERROR_MSG_SIZE);
+    size_t errmax = MAXPATHLEN + ERROR_MSG_SIZE + SSL_ERROR_MSG_SIZE - CRLF_NULLCHAR_LEN;
 
     if (error_msg == NULL) {
         *errmsg = NULL;
@@ -310,30 +317,29 @@ static bool load_server_certificates(char **errmsg) {
     size_t err_msg_size = 0;
 
     SSL_LOCK();
-    if (!SSL_CTX_use_certificate_chain_file(settings.ssl_ctx,
-        settings.ssl_chain_cert)) {
+    if (!SSL_CTX_use_certificate_chain_file(settings.ssl_ctx, settings.ssl_chain_cert)) {
         print_ssl_error(ssl_err_msg, SSL_ERROR_MSG_SIZE);
-        err_msg_size = snprintf(error_msg, errmax, "Error loading the certificate chain: "
-            "%s : %s", settings.ssl_chain_cert, ssl_err_msg);
+        err_msg_size = snprintf(error_msg, errmax,
+                                "Error loading the certificate chain: "
+                                "%s : %s",
+                                settings.ssl_chain_cert, ssl_err_msg);
     } else if (!SSL_CTX_use_PrivateKey_file(settings.ssl_ctx, settings.ssl_key,
-                                        settings.ssl_keyformat)) {
+                                            settings.ssl_keyformat)) {
         print_ssl_error(ssl_err_msg, SSL_ERROR_MSG_SIZE);
         err_msg_size = snprintf(error_msg, errmax, "Error loading the key: %s : %s",
-            settings.ssl_key, ssl_err_msg);
+                                settings.ssl_key, ssl_err_msg);
     } else if (!SSL_CTX_check_private_key(settings.ssl_ctx)) {
         print_ssl_error(ssl_err_msg, SSL_ERROR_MSG_SIZE);
-        err_msg_size = snprintf(error_msg, errmax, "Error validating the certificate: %s",
-            ssl_err_msg);
+        err_msg_size =
+            snprintf(error_msg, errmax, "Error validating the certificate: %s", ssl_err_msg);
     } else if (settings.ssl_ca_cert) {
-        if (!SSL_CTX_load_verify_locations(settings.ssl_ctx,
-          settings.ssl_ca_cert, NULL)) {
+        if (!SSL_CTX_load_verify_locations(settings.ssl_ctx, settings.ssl_ca_cert, NULL)) {
             print_ssl_error(ssl_err_msg, SSL_ERROR_MSG_SIZE);
-            err_msg_size = snprintf(error_msg, errmax,
-              "Error loading the CA certificate: %s : %s",
-              settings.ssl_ca_cert, ssl_err_msg);
+            err_msg_size = snprintf(error_msg, errmax, "Error loading the CA certificate: %s : %s",
+                                    settings.ssl_ca_cert, ssl_err_msg);
         } else {
             SSL_CTX_set_client_CA_list(settings.ssl_ctx,
-              SSL_load_client_CA_file(settings.ssl_ca_cert));
+                                       SSL_load_client_CA_file(settings.ssl_ca_cert));
             success = true;
         }
     } else {
@@ -346,7 +352,7 @@ static bool load_server_certificates(char **errmsg) {
         free(error_msg);
     } else {
         *errmsg = error_msg;
-        error_msg += (err_msg_size >= errmax ? errmax - 1: err_msg_size);
+        error_msg += (err_msg_size >= errmax ? errmax - 1 : err_msg_size);
         snprintf(error_msg, CRLF_NULLCHAR_LEN, "\r\n");
         // Print if there are more errors and drain the queue.
         ERR_print_errors_fp(stderr);
@@ -354,21 +360,24 @@ static bool load_server_certificates(char **errmsg) {
     return success;
 }
 
-void ssl_conn_close(void *ssl_in) {
+void ssl_conn_close(void *ssl_in)
+{
     SSL *ssl = ssl_in;
     SSL_shutdown(ssl);
     SSL_free(ssl);
 }
 
-int ssl_pending(void *ssl_in) {
+int ssl_pending(void *ssl_in)
+{
     SSL *ssl = ssl_in;
     return SSL_pending(ssl);
 }
 
-void ssl_init_conn(conn *c, void *ssl_in) {
+void ssl_init_conn(conn *c, void *ssl_in)
+{
     if (ssl_in) {
         SSL *ssl = ssl_in;
-        c->ssl = (SSL*)ssl;
+        c->ssl = (SSL *)ssl;
         c->read = ssl_read;
         c->sendmsg = ssl_sendmsg;
         c->write = ssl_write;
@@ -376,7 +385,8 @@ void ssl_init_conn(conn *c, void *ssl_in) {
     }
 }
 
-void ssl_init_settings(void) {
+void ssl_init_settings(void)
+{
     settings.ssl_enabled = false;
     settings.ssl_ctx = NULL;
     settings.ssl_chain_cert = NULL;
@@ -395,7 +405,8 @@ void ssl_init_settings(void) {
 /*
  * Verify SSL settings and initiates the SSL context.
  */
-int ssl_init(void) {
+int ssl_init(void)
+{
     assert(settings.ssl_enabled);
 
     OPENSSL_init_ssl(0, NULL);
@@ -416,10 +427,8 @@ int ssl_init(void) {
 
     // The verification mode of client certificate, default is SSL_VERIFY_PEER.
     SSL_CTX_set_verify(settings.ssl_ctx, settings.ssl_verify_mode, NULL);
-    if (settings.ssl_ciphers && !SSL_CTX_set_cipher_list(settings.ssl_ctx,
-                                                    settings.ssl_ciphers)) {
-        fprintf(stderr, "Error setting the provided cipher(s): %s\n",
-                settings.ssl_ciphers);
+    if (settings.ssl_ciphers && !SSL_CTX_set_cipher_list(settings.ssl_ctx, settings.ssl_ciphers)) {
+        fprintf(stderr, "Error setting the provided cipher(s): %s\n", settings.ssl_ciphers);
         exit(EX_USAGE);
     }
 
@@ -427,8 +436,7 @@ int ssl_init(void) {
     if (settings.ssl_session_cache) {
         SSL_CTX_sess_set_new_cb(settings.ssl_ctx, ssl_new_session_callback);
         SSL_CTX_set_session_cache_mode(settings.ssl_ctx, SSL_SESS_CACHE_SERVER);
-        SSL_CTX_set_session_id_context(settings.ssl_ctx,
-                                       (const unsigned char *) SESSION_ID_CONTEXT,
+        SSL_CTX_set_session_id_context(settings.ssl_ctx, (const unsigned char *)SESSION_ID_CONTEXT,
                                        strlen(SESSION_ID_CONTEXT));
     } else {
         SSL_CTX_set_session_cache_mode(settings.ssl_ctx, SSL_SESS_CACHE_OFF);
@@ -462,14 +470,17 @@ int ssl_init(void) {
  * For openssl 1.1.0h and above, TLS re-negotiation is disabled by setting the
  * SSL_OP_NO_RENEGOTIATION option in SSL_CTX_set_options.
  */
-void ssl_callback(const SSL *s, int where, int ret) {
+void ssl_callback(const SSL *s, int where, int ret)
+{
     // useful for debugging.
     // fprintf(stderr, "WHERE: %d RET: %d CODE: %s LONG: %s\n", where, ret, SSL_state_string(s), SSL_state_string_long(s));
 #ifndef SSL_OP_NO_RENEGOTIATION
-    SSL* ssl = (SSL*)s;
+    SSL *ssl = (SSL *)s;
     if (SSL_in_before(ssl)) {
-        fprintf(stderr, "%d: SSL renegotiation is not supported, "
-                "closing the connection\n", SSL_get_fd(ssl));
+        fprintf(stderr,
+                "%d: SSL renegotiation is not supported, "
+                "closing the connection\n",
+                SSL_get_fd(ssl));
         SSL_set_shutdown(ssl, SSL_SENT_SHUTDOWN | SSL_RECEIVED_SHUTDOWN);
         return;
     }
@@ -481,7 +492,8 @@ void ssl_callback(const SSL *s, int where, int ret) {
  * when server-side session caching is enabled. Note that this method is not
  * invoked when a session is reused.
  */
-int ssl_new_session_callback(SSL *s, SSL_SESSION *sess) {
+int ssl_new_session_callback(SSL *s, SSL_SESSION *sess)
+{
     STATS_LOCK();
     stats.ssl_new_sessions++;
     STATS_UNLOCK();
@@ -489,11 +501,13 @@ int ssl_new_session_callback(SSL *s, SSL_SESSION *sess) {
     return 0;
 }
 
-bool refresh_certs(char **errmsg) {
+bool refresh_certs(char **errmsg)
+{
     return load_server_certificates(errmsg);
 }
 
-void ssl_help(void) {
+void ssl_help(void)
+{
     printf("   - ssl_chain_cert:      certificate chain file in PEM format\n"
            "   - ssl_key:             private key, if not part of the -ssl_chain_cert\n"
            "   - ssl_keyformat:       private key format (PEM, DER or ENGINE) (default: PEM)\n");
@@ -503,7 +517,8 @@ void ssl_help(void) {
     printf("   - ssl_ciphers:         specify cipher list to be used\n"
            "   - ssl_ca_cert:         PEM format file of acceptable client CA's\n"
            "   - ssl_wbuf_size:       size in kilobytes of per-connection SSL output buffer\n"
-           "                          (default: %u)\n", settings.ssl_wbuf_size / (1 << 10));
+           "                          (default: %u)\n",
+           settings.ssl_wbuf_size / (1 << 10));
     printf("   - ssl_session_cache:   enable server-side SSL session cache, to support session\n"
            "                          resumption\n"
            "   - ssl_kernel_tls:      enable kernel TLS offload\n"
@@ -523,67 +538,68 @@ void ssl_help(void) {
     verify_default("ssl_min_version", settings.ssl_min_version == TLS1_2_VERSION);
 }
 
-const char *ssl_proto_text(int version) {
+const char *ssl_proto_text(int version)
+{
     switch (version) {
-        case TLS1_VERSION:
-            return "tlsv1.0";
-        case TLS1_1_VERSION:
-            return "tlsv1.1";
-        case TLS1_2_VERSION:
-            return "tlsv1.2";
+    case TLS1_VERSION:
+        return "tlsv1.0";
+    case TLS1_1_VERSION:
+        return "tlsv1.1";
+    case TLS1_2_VERSION:
+        return "tlsv1.2";
 #if defined(TLS1_3_VERSION)
-        case TLS1_3_VERSION:
-            return "tlsv1.3";
+    case TLS1_3_VERSION:
+        return "tlsv1.3";
 #endif
-        default:
-            return "unknown";
+    default:
+        return "unknown";
     }
 }
 
 // TODO: would be nice to pull the entire set of startup option parsing into
 // here like we do with extstore. To save time I'm only pulling subsection
 // that require openssl headers to start.
-bool ssl_set_verify_mode(int verify) {
-    switch(verify) {
-        case 0:
-            settings.ssl_verify_mode = SSL_VERIFY_NONE;
-            break;
-        case 1:
-            settings.ssl_verify_mode = SSL_VERIFY_PEER;
-            break;
-        case 2:
-            settings.ssl_verify_mode = SSL_VERIFY_PEER |
-                                        SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
-            break;
-        case 3:
-            settings.ssl_verify_mode = SSL_VERIFY_PEER |
-                                        SSL_VERIFY_FAIL_IF_NO_PEER_CERT |
-                                        SSL_VERIFY_CLIENT_ONCE;
-            break;
-        default:
-            return false;
+bool ssl_set_verify_mode(int verify)
+{
+    switch (verify) {
+    case 0:
+        settings.ssl_verify_mode = SSL_VERIFY_NONE;
+        break;
+    case 1:
+        settings.ssl_verify_mode = SSL_VERIFY_PEER;
+        break;
+    case 2:
+        settings.ssl_verify_mode = SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT;
+        break;
+    case 3:
+        settings.ssl_verify_mode =
+            SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT | SSL_VERIFY_CLIENT_ONCE;
+        break;
+    default:
+        return false;
     }
     return true;
 }
 
-bool ssl_set_min_version(int version) {
+bool ssl_set_min_version(int version)
+{
     switch (version) {
-        case 0:
-            settings.ssl_min_version = TLS1_VERSION;
-            break;
-        case 1:
-            settings.ssl_min_version = TLS1_1_VERSION;
-            break;
-        case 2:
-            settings.ssl_min_version = TLS1_2_VERSION;
-            break;
+    case 0:
+        settings.ssl_min_version = TLS1_VERSION;
+        break;
+    case 1:
+        settings.ssl_min_version = TLS1_1_VERSION;
+        break;
+    case 2:
+        settings.ssl_min_version = TLS1_2_VERSION;
+        break;
 #if defined(TLS1_3_VERSION)
-        case 3:
-            settings.ssl_min_version = TLS1_3_VERSION;
-            break;
+    case 3:
+        settings.ssl_min_version = TLS1_3_VERSION;
+        break;
 #endif
-        default:
-            return false;
+    default:
+        return false;
     }
     return true;
 }

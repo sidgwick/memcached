@@ -7,19 +7,19 @@
 /* -*- Mode: C; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
 #include "memcached.h"
 #include "storage.h"
-#include <sys/stat.h>
-#include <sys/socket.h>
-#include <sys/resource.h>
+#include <assert.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
-#include <errno.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <time.h>
-#include <assert.h>
-#include <unistd.h>
 #include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "base64.h"
 
@@ -37,16 +37,16 @@ typedef struct _crawler_module_t crawler_module_t;
 
 typedef void (*crawler_eval_func)(crawler_module_t *cm, item *it, uint32_t hv, int slab_cls);
 typedef int (*crawler_init_func)(crawler_module_t *cm, void *data); // TODO: init args?
-typedef void (*crawler_deinit_func)(crawler_module_t *cm); // TODO: extra args?
+typedef void (*crawler_deinit_func)(crawler_module_t *cm);          // TODO: extra args?
 typedef void (*crawler_doneclass_func)(crawler_module_t *cm, int slab_cls);
 typedef void (*crawler_finalize_func)(crawler_module_t *cm);
 
 typedef struct {
-    crawler_init_func init; /* run before crawl starts */
-    crawler_eval_func eval; /* runs on an item. */
+    crawler_init_func init;           /* run before crawl starts */
+    crawler_eval_func eval;           /* runs on an item. */
     crawler_doneclass_func doneclass; /* runs once per sub-crawler completion. */
-    crawler_finalize_func finalize; /* runs once when all sub-crawlers are done. */
-    bool needs_lock; /* whether or not we need the LRU lock held when eval is called */
+    crawler_finalize_func finalize;   /* runs once when all sub-crawlers are done. */
+    bool needs_lock;   /* whether or not we need the LRU lock held when eval is called */
     bool needs_client; /* whether or not to grab onto the remote client */
 } crawler_module_reg_t;
 
@@ -114,7 +114,7 @@ static int crawler_count = 0;
 static volatile int do_run_lru_crawler_thread = 0;
 static int lru_crawler_initialized = 0;
 static pthread_mutex_t lru_crawler_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t  lru_crawler_cond = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t lru_crawler_cond = PTHREAD_COND_INITIALIZER;
 #ifdef EXTSTORE
 /* TODO: pass this around */
 static void *storage;
@@ -127,7 +127,8 @@ static void *storage;
 
 #define LRU_CRAWLER_MINBUFSPACE 8192
 
-static void lru_crawler_close_client(crawler_client_t *c) {
+static void lru_crawler_close_client(crawler_client_t *c)
+{
     //fprintf(stderr, "CRAWLER: Closing client\n");
     sidethread_conn_close(c->c);
     c->c = NULL;
@@ -135,7 +136,8 @@ static void lru_crawler_close_client(crawler_client_t *c) {
     c->buf = NULL;
 }
 
-static void lru_crawler_release_client(crawler_client_t *c) {
+static void lru_crawler_release_client(crawler_client_t *c)
+{
     //fprintf(stderr, "CRAWLER: Closing client\n");
     redispatch_conn(c->c);
     c->c = NULL;
@@ -143,7 +145,8 @@ static void lru_crawler_release_client(crawler_client_t *c) {
     c->buf = NULL;
 }
 
-static int lru_crawler_expand_buf(crawler_client_t *c) {
+static int lru_crawler_expand_buf(crawler_client_t *c)
+{
     c->buflen *= 2;
     char *nb = realloc(c->buf, c->buflen);
     if (nb == NULL) {
@@ -153,7 +156,8 @@ static int lru_crawler_expand_buf(crawler_client_t *c) {
     return 0;
 }
 
-static int crawler_expired_init(crawler_module_t *cm, void *data) {
+static int crawler_expired_init(crawler_module_t *cm, void *data)
+{
     struct crawler_expired_data *d;
     if (data != NULL) {
         d = data;
@@ -182,16 +186,18 @@ static int crawler_expired_init(crawler_module_t *cm, void *data) {
     return 0;
 }
 
-static void crawler_expired_doneclass(crawler_module_t *cm, int slab_cls) {
-    struct crawler_expired_data *d = (struct crawler_expired_data *) cm->data;
+static void crawler_expired_doneclass(crawler_module_t *cm, int slab_cls)
+{
+    struct crawler_expired_data *d = (struct crawler_expired_data *)cm->data;
     pthread_mutex_lock(&d->lock);
     d->crawlerstats[slab_cls].end_time = current_time;
     d->crawlerstats[slab_cls].run_complete = true;
     pthread_mutex_unlock(&d->lock);
 }
 
-static void crawler_expired_finalize(crawler_module_t *cm) {
-    struct crawler_expired_data *d = (struct crawler_expired_data *) cm->data;
+static void crawler_expired_finalize(crawler_module_t *cm)
+{
+    struct crawler_expired_data *d = (struct crawler_expired_data *)cm->data;
     pthread_mutex_lock(&d->lock);
     d->end_time = current_time;
     d->crawl_complete = true;
@@ -205,8 +211,9 @@ static void crawler_expired_finalize(crawler_module_t *cm) {
 /* I pulled this out to make the main thread clearer, but it reaches into the
  * main thread's values too much. Should rethink again.
  */
-static void crawler_expired_eval(crawler_module_t *cm, item *search, uint32_t hv, int i) {
-    struct crawler_expired_data *d = (struct crawler_expired_data *) cm->data;
+static void crawler_expired_eval(crawler_module_t *cm, item *search, uint32_t hv, int i)
+{
+    struct crawler_expired_data *d = (struct crawler_expired_data *)cm->data;
     pthread_mutex_lock(&d->lock);
     crawlerstats_t *s = &d->crawlerstats[i];
     int is_flushed = item_is_flushed(search);
@@ -216,20 +223,20 @@ static void crawler_expired_eval(crawler_module_t *cm, item *search, uint32_t hv
         is_valid = storage_validate_item(storage, search);
     }
 #endif
-    if ((search->exptime != 0 && search->exptime < current_time)
-        || is_flushed
+    if ((search->exptime != 0 && search->exptime < current_time) || is_flushed
 #ifdef EXTSTORE
         || !is_valid
 #endif
-        ) {
+    ) {
         crawlers[i].reclaimed++;
         s->reclaimed++;
 
         if (settings.verbose > 1) {
             int ii;
             char *key = ITEM_key(search);
-            fprintf(stderr, "LRU crawler found an expired item (flags: %d, slab: %d): ",
-                search->it_flags, search->slabs_clsid);
+            fprintf(stderr,
+                    "LRU crawler found an expired item (flags: %d, slab: %d): ", search->it_flags,
+                    search->slabs_clsid);
             for (ii = 0; ii < search->nkey; ++ii) {
                 fprintf(stderr, "%c", key[ii]);
             }
@@ -261,21 +268,25 @@ static void crawler_expired_eval(crawler_module_t *cm, item *search, uint32_t hv
     pthread_mutex_unlock(&d->lock);
 }
 
-static int crawler_metadump_init(crawler_module_t *cm, void *data) {
+static int crawler_metadump_init(crawler_module_t *cm, void *data)
+{
     cm->status = 0;
     return 0;
 }
 
-#define KADD(p, s) { \
-    memcpy(p, s, sizeof(s)-1); \
-    p += sizeof(s)-1; \
-}
-#define KSP(p) { \
-    *p = ' '; \
-    p++; \
-}
+#define KADD(p, s)                                                                                 \
+    {                                                                                              \
+        memcpy(p, s, sizeof(s) - 1);                                                               \
+        p += sizeof(s) - 1;                                                                        \
+    }
+#define KSP(p)                                                                                     \
+    {                                                                                              \
+        *p = ' ';                                                                                  \
+        p++;                                                                                       \
+    }
 
-static void crawler_metadump_eval(crawler_module_t *cm, item *it, uint32_t hv, int i) {
+static void crawler_metadump_eval(crawler_module_t *cm, item *it, uint32_t hv, int i)
+{
     int is_flushed = item_is_flushed(it);
 #ifdef EXTSTORE
     bool is_valid = true;
@@ -284,18 +295,17 @@ static void crawler_metadump_eval(crawler_module_t *cm, item *it, uint32_t hv, i
     }
 #endif
     /* Ignore expired content. */
-    if ((it->exptime != 0 && it->exptime < current_time)
-        || is_flushed
+    if ((it->exptime != 0 && it->exptime < current_time) || is_flushed
 #ifdef EXTSTORE
         || !is_valid
 #endif
-        ) {
+    ) {
         refcount_decr(it);
         return;
     }
     client_flags_t flags;
     FLAGS_CONV(it, flags);
-    assert(it->nkey * 3 < LRU_CRAWLER_MINBUFSPACE/2);
+    assert(it->nkey * 3 < LRU_CRAWLER_MINBUFSPACE / 2);
     // unrolled snprintf for ~30% time improvement on fullspeed dump
     // key=%s exp=%ld la=%llu cas=%llu fetch=%s cls=%u size=%lu flags=%llu\n
     // + optional ext_page=%u and ext_offset=%u
@@ -343,34 +353,35 @@ static void crawler_metadump_eval(crawler_module_t *cm, item *it, uint32_t hv, i
 #ifdef EXTSTORE
     if (it->it_flags & ITEM_HDR) {
 #ifdef NEED_ALIGN
-    item_hdr hdr_s;
-    memcpy(&hdr_s, ITEM_data(it), sizeof(hdr_s));
-    item_hdr *hdr = &hdr_s;
+        item_hdr hdr_s;
+        memcpy(&hdr_s, ITEM_data(it), sizeof(hdr_s));
+        item_hdr *hdr = &hdr_s;
 #else
-    item_hdr *hdr = (item_hdr *)ITEM_data(it);
+        item_hdr *hdr = (item_hdr *)ITEM_data(it);
 #endif
 
-    KADD(p, "ext_page=");
-    p = itoa_u32(hdr->page_id, p);
-    KSP(p);
+        KADD(p, "ext_page=");
+        p = itoa_u32(hdr->page_id, p);
+        KSP(p);
 
-    KADD(p, "ext_offset=");
-    p = itoa_u32(hdr->offset, p);
-    KSP(p);
+        KADD(p, "ext_offset=");
+        p = itoa_u32(hdr->offset, p);
+        KSP(p);
     }
 #endif
 
     KADD(p, "\n");
 
     refcount_decr(it);
-    assert(p - start < LRU_CRAWLER_MINBUFSPACE-1);
+    assert(p - start < LRU_CRAWLER_MINBUFSPACE - 1);
     cm->c.bufused += p - start;
 }
 
 #undef KADD
 #undef KSP
 
-static void crawler_metadump_finalize(crawler_module_t *cm) {
+static void crawler_metadump_finalize(crawler_module_t *cm)
+{
     if (cm->c.c != NULL) {
         // flush any pending data.
         if (lru_crawler_write(&cm->c) == 0) {
@@ -388,16 +399,17 @@ static void crawler_metadump_finalize(crawler_module_t *cm) {
     }
 }
 
-static int crawler_mgdump_init(crawler_module_t *cm, void *data) {
+static int crawler_mgdump_init(crawler_module_t *cm, void *data)
+{
     cm->status = 0;
     return 0;
 }
 
-static void crawler_mgdump_eval(crawler_module_t *cm, item *it, uint32_t hv, int i) {
+static void crawler_mgdump_eval(crawler_module_t *cm, item *it, uint32_t hv, int i)
+{
     int is_flushed = item_is_flushed(it);
     /* Ignore expired content. */
-    if ((it->exptime != 0 && it->exptime < current_time)
-        || is_flushed) {
+    if ((it->exptime != 0 && it->exptime < current_time) || is_flushed) {
         refcount_decr(it);
         return;
     }
@@ -407,7 +419,8 @@ static void crawler_mgdump_eval(crawler_module_t *cm, item *it, uint32_t hv, int
     memcpy(p, "mg ", 3);
     p += 3;
     if (it->it_flags & ITEM_KEY_BINARY) {
-        p += base64_encode((unsigned char *) ITEM_key(it), it->nkey, (unsigned char*) p, LRU_CRAWLER_MINBUFSPACE/2);
+        p += base64_encode((unsigned char *)ITEM_key(it), it->nkey, (unsigned char *)p,
+                           LRU_CRAWLER_MINBUFSPACE / 2);
         memcpy(p, " b\r\n", 4);
         p += 4;
     } else {
@@ -422,7 +435,8 @@ static void crawler_mgdump_eval(crawler_module_t *cm, item *it, uint32_t hv, int
     cm->c.bufused += total;
 }
 
-static void crawler_mgdump_finalize(crawler_module_t *cm) {
+static void crawler_mgdump_finalize(crawler_module_t *cm)
+{
     if (cm->c.c != NULL) {
         // flush any pending data.
         if (lru_crawler_write(&cm->c) == 0) {
@@ -441,15 +455,18 @@ static void crawler_mgdump_finalize(crawler_module_t *cm) {
 }
 
 // write the whole buffer out to the client socket.
-static int lru_crawler_write(crawler_client_t *c) {
+static int lru_crawler_write(crawler_client_t *c)
+{
     unsigned int data_size = c->bufused;
     unsigned int sent = 0;
     struct pollfd to_poll[1];
     to_poll[0].fd = c->sfd;
     to_poll[0].events = POLLOUT;
 
-    if (c->c == NULL) return -1;
-    if (data_size == 0) return 0;
+    if (c->c == NULL)
+        return -1;
+    if (data_size == 0)
+        return 0;
 
     while (sent < data_size) {
         int ret = poll(to_poll, 1, 1000);
@@ -460,25 +477,26 @@ static int lru_crawler_write(crawler_client_t *c) {
             return -1;
         }
 
-        if (ret == 0) return 0;
+        if (ret == 0)
+            return 0;
 
         // check if socket was closed on us.
         if (to_poll[0].revents & POLLIN) {
             char buf[1];
-            int res = ((conn*)c->c)->read(c->c, buf, 1);
+            int res = ((conn *)c->c)->read(c->c, buf, 1);
             if (res == 0 || (res == -1 && (errno != EAGAIN && errno != EWOULDBLOCK))) {
                 lru_crawler_close_client(c);
                 return -1;
             }
         }
 
-        if (to_poll[0].revents & (POLLHUP|POLLERR)) {
+        if (to_poll[0].revents & (POLLHUP | POLLERR)) {
             // got socket hangup.
             lru_crawler_close_client(c);
             return -1;
         } else if (to_poll[0].revents & POLLOUT) {
             // socket is writeable.
-            int total = ((conn*)c->c)->write(c->c, c->buf + sent, data_size - sent);
+            int total = ((conn *)c->c)->write(c->c, c->buf + sent, data_size - sent);
             if (total == -1) {
                 if (errno != EAGAIN && errno != EWOULDBLOCK) {
                     lru_crawler_close_client(c);
@@ -498,12 +516,12 @@ static int lru_crawler_write(crawler_client_t *c) {
     return 0;
 }
 
-static void lru_crawler_class_done(int i) {
+static void lru_crawler_class_done(int i)
+{
     crawlers[i].it_flags = 0;
     crawler_count--;
     do_item_unlinktail_q((item *)&crawlers[i]);
-    do_item_stats_add_crawl(i, crawlers[i].reclaimed,
-            crawlers[i].unfetched, crawlers[i].checked);
+    do_item_stats_add_crawl(i, crawlers[i].reclaimed, crawlers[i].unfetched, crawlers[i].checked);
     pthread_mutex_unlock(&lru_locks[i]);
     if (active_crawler_mod.mod->doneclass != NULL)
         active_crawler_mod.mod->doneclass(&active_crawler_mod, i);
@@ -511,7 +529,8 @@ static void lru_crawler_class_done(int i) {
 
 // ensure we build the buffer a little bit to cut down on poll/write syscalls.
 #define MIN_ITEMS_PER_WRITE 16
-static void item_crawl_hash(void) {
+static void item_crawl_hash(void)
+{
     // get iterator from assoc. can hang for a long time.
     // - blocks hash expansion
     void *iter = assoc_get_iterator();
@@ -590,7 +609,8 @@ static void item_crawl_hash(void) {
     return;
 }
 
-static void *item_crawler_thread(void *arg) {
+static void *item_crawler_thread(void *arg)
+{
     int i;
     int crawls_persleep = settings.crawls_persleep;
 
@@ -600,109 +620,108 @@ static void *item_crawler_thread(void *arg) {
     if (settings.verbose > 2)
         fprintf(stderr, "Starting LRU crawler background thread\n");
     while (do_run_lru_crawler_thread) {
-    pthread_cond_wait(&lru_crawler_cond, &lru_crawler_lock);
+        pthread_cond_wait(&lru_crawler_cond, &lru_crawler_lock);
 
-    if (crawler_count == -1) {
-        item_crawl_hash();
-        crawler_count = 0;
-    } else {
-    while (crawler_count) {
-        item *search = NULL;
-        void *hold_lock = NULL;
+        if (crawler_count == -1) {
+            item_crawl_hash();
+            crawler_count = 0;
+        } else {
+            while (crawler_count) {
+                item *search = NULL;
+                void *hold_lock = NULL;
 
-        for (i = POWER_SMALLEST; i < LARGEST_ID; i++) {
-            if (crawlers[i].it_flags != 1) {
-                continue;
-            }
+                for (i = POWER_SMALLEST; i < LARGEST_ID; i++) {
+                    if (crawlers[i].it_flags != 1) {
+                        continue;
+                    }
 
-            if (active_crawler_mod.c.c != NULL) {
-                crawler_client_t *c = &active_crawler_mod.c;
-                if (c->buflen - c->bufused < LRU_CRAWLER_MINBUFSPACE) {
-                    int ret = lru_crawler_write(c);
-                    if (ret != 0) {
+                    if (active_crawler_mod.c.c != NULL) {
+                        crawler_client_t *c = &active_crawler_mod.c;
+                        if (c->buflen - c->bufused < LRU_CRAWLER_MINBUFSPACE) {
+                            int ret = lru_crawler_write(c);
+                            if (ret != 0) {
+                                lru_crawler_class_done(i);
+                                continue;
+                            }
+                        }
+                    } else if (active_crawler_mod.mod->needs_client) {
                         lru_crawler_class_done(i);
                         continue;
                     }
-                }
-            } else if (active_crawler_mod.mod->needs_client) {
-                lru_crawler_class_done(i);
-                continue;
-            }
-            pthread_mutex_lock(&lru_locks[i]);
-            search = do_item_crawl_q((item *)&crawlers[i]);
-            if (search == NULL ||
-                (crawlers[i].remaining && --crawlers[i].remaining < 1)) {
-                if (settings.verbose > 2)
-                    fprintf(stderr, "Nothing left to crawl for %d\n", i);
-                lru_crawler_class_done(i);
-                continue;
-            }
-            uint32_t hv = hash(ITEM_key(search), search->nkey);
-            /* Attempt to hash item lock the "search" item. If locked, no
+                    pthread_mutex_lock(&lru_locks[i]);
+                    search = do_item_crawl_q((item *)&crawlers[i]);
+                    if (search == NULL || (crawlers[i].remaining && --crawlers[i].remaining < 1)) {
+                        if (settings.verbose > 2)
+                            fprintf(stderr, "Nothing left to crawl for %d\n", i);
+                        lru_crawler_class_done(i);
+                        continue;
+                    }
+                    uint32_t hv = hash(ITEM_key(search), search->nkey);
+                    /* Attempt to hash item lock the "search" item. If locked, no
              * other callers can incr the refcount
              */
-            if ((hold_lock = item_trylock(hv)) == NULL) {
-                pthread_mutex_unlock(&lru_locks[i]);
-                continue;
-            }
-            /* Now see if the item is refcount locked */
-            if (refcount_incr(search) != 2) {
-                refcount_decr(search);
-                if (hold_lock)
-                    item_trylock_unlock(hold_lock);
-                pthread_mutex_unlock(&lru_locks[i]);
-                continue;
-            }
+                    if ((hold_lock = item_trylock(hv)) == NULL) {
+                        pthread_mutex_unlock(&lru_locks[i]);
+                        continue;
+                    }
+                    /* Now see if the item is refcount locked */
+                    if (refcount_incr(search) != 2) {
+                        refcount_decr(search);
+                        if (hold_lock)
+                            item_trylock_unlock(hold_lock);
+                        pthread_mutex_unlock(&lru_locks[i]);
+                        continue;
+                    }
 
-            crawlers[i].checked++;
-            /* Frees the item or decrements the refcount. */
-            /* Interface for this could improve: do the free/decr here
+                    crawlers[i].checked++;
+                    /* Frees the item or decrements the refcount. */
+                    /* Interface for this could improve: do the free/decr here
              * instead? */
-            if (!active_crawler_mod.mod->needs_lock) {
-                pthread_mutex_unlock(&lru_locks[i]);
+                    if (!active_crawler_mod.mod->needs_lock) {
+                        pthread_mutex_unlock(&lru_locks[i]);
+                    }
+
+                    active_crawler_mod.mod->eval(&active_crawler_mod, search, hv, i);
+
+                    if (hold_lock)
+                        item_trylock_unlock(hold_lock);
+                    if (active_crawler_mod.mod->needs_lock) {
+                        pthread_mutex_unlock(&lru_locks[i]);
+                    }
+
+                    if (crawls_persleep-- <= 0 && settings.lru_crawler_sleep) {
+                        pthread_mutex_unlock(&lru_crawler_lock);
+                        usleep(settings.lru_crawler_sleep);
+                        pthread_mutex_lock(&lru_crawler_lock);
+                        crawls_persleep = settings.crawls_persleep;
+                    } else if (!settings.lru_crawler_sleep) {
+                        // TODO: only cycle lock every N?
+                        pthread_mutex_unlock(&lru_crawler_lock);
+                        pthread_mutex_lock(&lru_crawler_lock);
+                    }
+                }
+            } // while
+        } // if crawler_count
+
+        if (active_crawler_mod.mod != NULL) {
+            if (active_crawler_mod.mod->finalize != NULL)
+                active_crawler_mod.mod->finalize(&active_crawler_mod);
+            while (active_crawler_mod.c.c != NULL && active_crawler_mod.c.bufused != 0) {
+                lru_crawler_write(&active_crawler_mod.c);
             }
-
-            active_crawler_mod.mod->eval(&active_crawler_mod, search, hv, i);
-
-            if (hold_lock)
-                item_trylock_unlock(hold_lock);
-            if (active_crawler_mod.mod->needs_lock) {
-                pthread_mutex_unlock(&lru_locks[i]);
+            // Double checking in case the client closed during the poll
+            if (active_crawler_mod.c.c != NULL) {
+                lru_crawler_release_client(&active_crawler_mod.c);
             }
-
-            if (crawls_persleep-- <= 0 && settings.lru_crawler_sleep) {
-                pthread_mutex_unlock(&lru_crawler_lock);
-                usleep(settings.lru_crawler_sleep);
-                pthread_mutex_lock(&lru_crawler_lock);
-                crawls_persleep = settings.crawls_persleep;
-            } else if (!settings.lru_crawler_sleep) {
-                // TODO: only cycle lock every N?
-                pthread_mutex_unlock(&lru_crawler_lock);
-                pthread_mutex_lock(&lru_crawler_lock);
-            }
+            active_crawler_mod.mod = NULL;
         }
-    } // while
-    } // if crawler_count
 
-    if (active_crawler_mod.mod != NULL) {
-        if (active_crawler_mod.mod->finalize != NULL)
-            active_crawler_mod.mod->finalize(&active_crawler_mod);
-        while (active_crawler_mod.c.c != NULL && active_crawler_mod.c.bufused != 0) {
-            lru_crawler_write(&active_crawler_mod.c);
-        }
-        // Double checking in case the client closed during the poll
-        if (active_crawler_mod.c.c != NULL) {
-            lru_crawler_release_client(&active_crawler_mod.c);
-        }
-        active_crawler_mod.mod = NULL;
-    }
+        if (settings.verbose > 2)
+            fprintf(stderr, "LRU crawler thread sleeping\n");
 
-    if (settings.verbose > 2)
-        fprintf(stderr, "LRU crawler thread sleeping\n");
-
-    STATS_LOCK();
-    stats_state.lru_crawler_running = false;
-    STATS_UNLOCK();
+        STATS_LOCK();
+        stats_state.lru_crawler_running = false;
+        STATS_UNLOCK();
     }
     pthread_mutex_unlock(&lru_crawler_lock);
     if (settings.verbose > 2)
@@ -714,7 +733,8 @@ static void *item_crawler_thread(void *arg) {
 
 static pthread_t item_crawler_tid;
 
-int stop_item_crawler_thread(bool wait) {
+int stop_item_crawler_thread(bool wait)
+{
     int ret;
     pthread_mutex_lock(&lru_crawler_lock);
     if (do_run_lru_crawler_thread == 0) {
@@ -742,17 +762,16 @@ int stop_item_crawler_thread(bool wait) {
  * caller immediately releases lock.
  * thread is now safely waiting on condition before the caller returns.
  */
-int start_item_crawler_thread(void) {
+int start_item_crawler_thread(void)
+{
     int ret;
 
     if (settings.lru_crawler)
         return -1;
     pthread_mutex_lock(&lru_crawler_lock);
     do_run_lru_crawler_thread = 1;
-    if ((ret = pthread_create(&item_crawler_tid, NULL,
-        item_crawler_thread, NULL)) != 0) {
-        fprintf(stderr, "Can't create LRU crawler thread: %s\n",
-            strerror(ret));
+    if ((ret = pthread_create(&item_crawler_tid, NULL, item_crawler_thread, NULL)) != 0) {
+        fprintf(stderr, "Can't create LRU crawler thread: %s\n", strerror(ret));
         pthread_mutex_unlock(&lru_crawler_lock);
         return -1;
     }
@@ -767,7 +786,8 @@ int start_item_crawler_thread(void) {
 /* 'remaining' is passed in so the LRU maintainer thread can scrub the whole
  * LRU every time.
  */
-static int do_lru_crawler_start(uint32_t id, uint32_t remaining) {
+static int do_lru_crawler_start(uint32_t id, uint32_t remaining)
+{
     uint32_t sid = id;
     int starts = 0;
 
@@ -791,7 +811,8 @@ static int do_lru_crawler_start(uint32_t id, uint32_t remaining) {
          * remaining = n + 1
          * - first n elements are parsed (or until a NULL is reached)
          */
-        if (remaining) remaining++;
+        if (remaining)
+            remaining++;
         crawlers[sid].remaining = remaining;
         crawlers[sid].slabs_clsid = sid;
         crawlers[sid].reclaimed = 0;
@@ -805,7 +826,8 @@ static int do_lru_crawler_start(uint32_t id, uint32_t remaining) {
     return starts;
 }
 
-static int lru_crawler_set_client(crawler_module_t *cm, void *c, const int sfd) {
+static int lru_crawler_set_client(crawler_module_t *cm, void *c, const int sfd)
+{
     crawler_client_t *crawlc = &cm->c;
     if (crawlc->c != NULL) {
         return -1;
@@ -824,9 +846,9 @@ static int lru_crawler_set_client(crawler_module_t *cm, void *c, const int sfd) 
     return 0;
 }
 
-int lru_crawler_start(uint8_t *ids, uint32_t remaining,
-                             const enum crawler_run_type type, void *data,
-                             void *c, const int sfd) {
+int lru_crawler_start(uint8_t *ids, uint32_t remaining, const enum crawler_run_type type,
+                      void *data, void *c, const int sfd)
+{
     int starts = 0;
     bool is_running;
     static rel_time_t block_ae_until = 0;
@@ -839,8 +861,7 @@ int lru_crawler_start(uint8_t *ids, uint32_t remaining,
         return -2;
     }
 
-    if (is_running &&
-            !(type == CRAWLER_AUTOEXPIRE && active_crawler_type == CRAWLER_AUTOEXPIRE)) {
+    if (is_running && !(type == CRAWLER_AUTOEXPIRE && active_crawler_type == CRAWLER_AUTOEXPIRE)) {
         pthread_mutex_unlock(&lru_crawler_lock);
         block_ae_until = current_time + 60;
         return -1;
@@ -905,8 +926,9 @@ int lru_crawler_start(uint8_t *ids, uint32_t remaining,
 /*
  * Also only clear the crawlerstats once per sid.
  */
-enum crawler_result_type lru_crawler_crawl(char *slabs, const enum crawler_run_type type,
-        void *c, const int sfd, unsigned int remaining) {
+enum crawler_result_type lru_crawler_crawl(char *slabs, const enum crawler_run_type type, void *c,
+                                           const int sfd, unsigned int remaining)
+{
     char *b = NULL;
     uint32_t sid = 0;
     int starts = 0;
@@ -922,12 +944,10 @@ enum crawler_result_type lru_crawler_crawl(char *slabs, const enum crawler_run_t
     } else if (strcmp(slabs, "hash") == 0) {
         hash_crawl = true;
     } else {
-        for (char *p = strtok_r(slabs, ",", &b);
-             p != NULL;
-             p = strtok_r(NULL, ",", &b)) {
+        for (char *p = strtok_r(slabs, ",", &b); p != NULL; p = strtok_r(NULL, ",", &b)) {
 
-            if (!safe_strtoul(p, &sid) || sid < POWER_SMALLEST
-                    || sid >= MAX_NUMBER_OF_SLAB_CLASSES) {
+            if (!safe_strtoul(p, &sid) || sid < POWER_SMALLEST ||
+                sid >= MAX_NUMBER_OF_SLAB_CLASSES) {
                 return CRAWLER_BADCLASS;
             }
             tocrawl[sid | TEMP_LRU] = 1;
@@ -950,15 +970,18 @@ enum crawler_result_type lru_crawler_crawl(char *slabs, const enum crawler_run_t
 }
 
 /* If we hold this lock, crawler can't wake up or move */
-void lru_crawler_pause(void) {
+void lru_crawler_pause(void)
+{
     pthread_mutex_lock(&lru_crawler_lock);
 }
 
-void lru_crawler_resume(void) {
+void lru_crawler_resume(void)
+{
     pthread_mutex_unlock(&lru_crawler_lock);
 }
 
-int init_lru_crawler(void *arg) {
+int init_lru_crawler(void *arg)
+{
     if (lru_crawler_initialized == 0) {
 #ifdef EXTSTORE
         storage = arg;

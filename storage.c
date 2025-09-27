@@ -2,23 +2,23 @@
 #include "memcached.h"
 #ifdef EXTSTORE
 
-#include "storage.h"
 #include "extstore.h"
-#include <stdlib.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <string.h>
-#include <limits.h>
+#include "storage.h"
 #include <ctype.h>
+#include <limits.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define PAGE_BUCKET_DEFAULT 0
 #define PAGE_BUCKET_COMPACT 1
 #define PAGE_BUCKET_CHUNKED 2
-#define PAGE_BUCKET_LOWTTL  3
+#define PAGE_BUCKET_LOWTTL 3
 #define PAGE_BUCKET_COLDCOMPACT 4
-#define PAGE_BUCKET_OLD     5
+#define PAGE_BUCKET_OLD 5
 // Not another bucket; this is the total number of buckets.
-#define PAGE_BUCKET_COUNT   6
+#define PAGE_BUCKET_COUNT 6
 
 /*
  * API functions
@@ -35,17 +35,17 @@ typedef struct _io_pending_storage_t {
     LIBEVENT_THREAD *thread;
     conn *c;
     mc_resp *resp;
-    io_queue_cb return_cb;    // called on worker thread.
-    io_queue_cb finalize_cb;  // called back on the worker thread.
+    io_queue_cb return_cb;               // called on worker thread.
+    io_queue_cb finalize_cb;             // called back on the worker thread.
     STAILQ_ENTRY(io_pending_t) iop_next; // queue chain.
-                              /* original struct ends here */
-    item *hdr_it;             /* original header item. */
-    obj_io io_ctx;            /* embedded extstore IO header */
-    unsigned int iovec_data;  /* specific index of data iovec */
-    bool noreply;             /* whether the response had noreply set */
-    bool miss;                /* signal a miss to unlink hdr_it */
-    bool badcrc;              /* signal a crc failure */
-    bool active;              /* tells if IO was dispatched or not */
+                                         /* original struct ends here */
+    item *hdr_it;                        /* original header item. */
+    obj_io io_ctx;                       /* embedded extstore IO header */
+    unsigned int iovec_data;             /* specific index of data iovec */
+    bool noreply;                        /* whether the response had noreply set */
+    bool miss;                           /* signal a miss to unlink hdr_it */
+    bool badcrc;                         /* signal a crc failure */
+    bool active;                         /* tells if IO was dispatched or not */
 } io_pending_storage_t;
 
 static pthread_t storage_compact_tid;
@@ -53,7 +53,8 @@ static pthread_mutex_t storage_compact_plock;
 static pthread_cond_t storage_compact_cond;
 
 // Only call this if item has ITEM_HDR
-bool storage_validate_item(void *e, item *it) {
+bool storage_validate_item(void *e, item *it)
+{
     item_hdr *hdr = (item_hdr *)ITEM_data(it);
     if (extstore_check(e, hdr->page_id, hdr->page_version) != 0) {
         return false;
@@ -62,11 +63,11 @@ bool storage_validate_item(void *e, item *it) {
     }
 }
 
-void storage_delete(void *e, item *it) {
+void storage_delete(void *e, item *it)
+{
     if (it->it_flags & ITEM_HDR) {
         item_hdr *hdr = (item_hdr *)ITEM_data(it);
-        extstore_delete(e, hdr->page_id, hdr->page_version,
-                1, ITEM_ntotal(it));
+        extstore_delete(e, hdr->page_id, hdr->page_version, 1, ITEM_ntotal(it));
     }
 }
 
@@ -76,7 +77,8 @@ void storage_delete(void *e, item *it) {
 // but feels a little off being defined here.
 // At very least maybe "process_storage_stats" in line with making this more
 // of a generic wrapper module.
-void process_extstore_stats(ADD_STAT add_stats, void *c) {
+void process_extstore_stats(ADD_STAT add_stats, void *c)
+{
     int i;
     char key_str[STAT_KEY_LEN];
     char val_str[STAT_VAL_LEN];
@@ -94,30 +96,32 @@ void process_extstore_stats(ADD_STAT add_stats, void *c) {
     extstore_get_page_data(storage, &st);
 
     for (i = 0; i < st.page_count; i++) {
-        APPEND_NUM_STAT(i, "version", "%llu",
-                (unsigned long long) st.page_data[i].version);
-        APPEND_NUM_STAT(i, "bytes", "%llu",
-                (unsigned long long) st.page_data[i].bytes_used);
-        APPEND_NUM_STAT(i, "bucket", "%u",
-                st.page_data[i].bucket);
-        APPEND_NUM_STAT(i, "free_bucket", "%u",
-                st.page_data[i].free_bucket);
+        APPEND_NUM_STAT(i, "version", "%llu", (unsigned long long)st.page_data[i].version);
+        APPEND_NUM_STAT(i, "bytes", "%llu", (unsigned long long)st.page_data[i].bytes_used);
+        APPEND_NUM_STAT(i, "bucket", "%u", st.page_data[i].bucket);
+        APPEND_NUM_STAT(i, "free_bucket", "%u", st.page_data[i].free_bucket);
     }
 
     free(st.page_data);
 }
 
 // Additional storage stats for the main stats output.
-void storage_stats(ADD_STAT add_stats, void *c) {
+void storage_stats(ADD_STAT add_stats, void *c)
+{
     struct extstore_stats st;
     if (ext_storage) {
         STATS_LOCK();
         APPEND_STAT("extstore_memory_pressure", "%.2f", stats_state.extstore_memory_pressure);
-        APPEND_STAT("extstore_compact_lost", "%llu", (unsigned long long)stats.extstore_compact_lost);
-        APPEND_STAT("extstore_compact_rescues", "%llu", (unsigned long long)stats.extstore_compact_rescues);
-        APPEND_STAT("extstore_compact_resc_cold", "%llu", (unsigned long long)stats.extstore_compact_resc_cold);
-        APPEND_STAT("extstore_compact_resc_old", "%llu", (unsigned long long)stats.extstore_compact_resc_old);
-        APPEND_STAT("extstore_compact_skipped", "%llu", (unsigned long long)stats.extstore_compact_skipped);
+        APPEND_STAT("extstore_compact_lost", "%llu",
+                    (unsigned long long)stats.extstore_compact_lost);
+        APPEND_STAT("extstore_compact_rescues", "%llu",
+                    (unsigned long long)stats.extstore_compact_rescues);
+        APPEND_STAT("extstore_compact_resc_cold", "%llu",
+                    (unsigned long long)stats.extstore_compact_resc_cold);
+        APPEND_STAT("extstore_compact_resc_old", "%llu",
+                    (unsigned long long)stats.extstore_compact_resc_old);
+        APPEND_STAT("extstore_compact_skipped", "%llu",
+                    (unsigned long long)stats.extstore_compact_skipped);
         STATS_UNLOCK();
         extstore_get_stats(ext_storage, &st);
         APPEND_STAT("extstore_page_allocs", "%llu", (unsigned long long)st.page_allocs);
@@ -134,17 +138,18 @@ void storage_stats(ADD_STAT add_stats, void *c) {
         APPEND_STAT("extstore_bytes_read", "%llu", (unsigned long long)st.bytes_read);
         APPEND_STAT("extstore_bytes_used", "%llu", (unsigned long long)st.bytes_used);
         APPEND_STAT("extstore_bytes_fragmented", "%llu", (unsigned long long)st.bytes_fragmented);
-        APPEND_STAT("extstore_limit_maxbytes", "%llu", (unsigned long long)(st.page_count * st.page_size));
+        APPEND_STAT("extstore_limit_maxbytes", "%llu",
+                    (unsigned long long)(st.page_count * st.page_size));
         APPEND_STAT("extstore_io_queue", "%llu", (unsigned long long)(st.io_queue));
     }
-
 }
 
 // This callback runs in the IO thread.
 // TODO: Some or all of this should move to the
 // io_pending's callback back in the worker thread.
 // It might make sense to keep the crc32c check here though.
-static void _storage_get_item_cb(void *e, obj_io *io, int ret) {
+static void _storage_get_item_cb(void *e, obj_io *io, int ret)
+{
     // FIXME: assumes success
     io_pending_storage_t *p = (io_pending_storage_t *)io->data;
     mc_resp *resp = p->resp;
@@ -158,19 +163,20 @@ static void _storage_get_item_cb(void *e, obj_io *io, int ret) {
         miss = true;
     } else {
         uint32_t crc2;
-        uint32_t crc = (uint32_t) read_it->exptime;
+        uint32_t crc = (uint32_t)read_it->exptime;
         int x;
         // item is chunked, crc the iov's
         if (io->iov != NULL) {
             // first iov is the header, which we don't use beyond crc
-            crc2 = crc32c(0, (char *)io->iov[0].iov_base+STORE_OFFSET, io->iov[0].iov_len-STORE_OFFSET);
+            crc2 = crc32c(0, (char *)io->iov[0].iov_base + STORE_OFFSET,
+                          io->iov[0].iov_len - STORE_OFFSET);
             // make sure it's not sent. hack :(
             io->iov[0].iov_len = 0;
             for (x = 1; x < io->iovcnt; x++) {
                 crc2 = crc32c(crc2, (char *)io->iov[x].iov_base, io->iov[x].iov_len);
             }
         } else {
-            crc2 = crc32c(0, (char *)read_it+STORE_OFFSET, io->len-STORE_OFFSET);
+            crc2 = crc32c(0, (char *)read_it + STORE_OFFSET, io->len - STORE_OFFSET);
         }
 
         if (crc != crc2) {
@@ -205,14 +211,13 @@ static void _storage_get_item_cb(void *e, obj_io *io, int ret) {
                 // truncate the data response.
                 resp->iov[p->iovec_data].iov_len = 0;
                 // wipe the extlen iov... wish it was just a flat buffer.
-                resp->iov[p->iovec_data-1].iov_len = 0;
+                resp->iov[p->iovec_data - 1].iov_len = 0;
                 resp->chunked_data_iov = 0;
             } else {
                 int i;
                 // Meta commands have EN status lines for miss, rather than
                 // END as a trailer as per normal ascii.
-                if (resp->iov[0].iov_len >= 3
-                        && memcmp(resp->iov[0].iov_base, "VA ", 3) == 0) {
+                if (resp->iov[0].iov_len >= 3 && memcmp(resp->iov[0].iov_base, "VA ", 3) == 0) {
                     // TODO: These miss translators should use specific callback
                     // functions attached to the io wrap. This is weird :(
                     resp->iovcnt = 1;
@@ -249,7 +254,8 @@ static void _storage_get_item_cb(void *e, obj_io *io, int ret) {
     return_io_pending((io_pending_t *)p);
 }
 
-int storage_get_item(conn *c, item *it, mc_resp *resp) {
+int storage_get_item(conn *c, item *it, mc_resp *resp)
+{
 #ifdef NEED_ALIGN
     item_hdr hdr;
     memcpy(&hdr, ITEM_data(it), sizeof(hdr));
@@ -298,7 +304,7 @@ int storage_get_item(conn *c, item *it, mc_resp *resp) {
     if (chunked) {
         unsigned int ciovcnt = 0;
         size_t remain = new_it->nbytes;
-        item_chunk *chunk = (item_chunk *) ITEM_schunk(new_it);
+        item_chunk *chunk = (item_chunk *)ITEM_schunk(new_it);
         // TODO: This might make sense as a _global_ cache vs a per-thread.
         // but we still can't load objects requiring > IOV_MAX iovs.
         // In the meantime, these objects are rare/slow enough that
@@ -318,7 +324,7 @@ int storage_get_item(conn *c, item *it, mc_resp *resp) {
         while (remain > 0) {
             chunk = do_item_alloc_chunk(chunk, remain);
             // FIXME: _pure evil_, silently erroring if item is too large.
-            if (chunk == NULL || ciovcnt > IOV_MAX-1) {
+            if (chunk == NULL || ciovcnt > IOV_MAX - 1) {
                 item_remove(new_it);
                 free(eio->iov);
                 // TODO: wrapper function for freeing up an io wrap?
@@ -381,16 +387,17 @@ int storage_get_item(conn *c, item *it, mc_resp *resp) {
     return 0;
 }
 
-void storage_submit_cb(io_queue_t *q) {
+void storage_submit_cb(io_queue_t *q)
+{
     // TODO: until we decide to port extstore's internal code to use
     // io_pending objs we "port" the IOP's into an obj_io chain just before
     // submission here.
     void *eio_head = NULL;
-    while(!STAILQ_EMPTY(&q->stack)) {
+    while (!STAILQ_EMPTY(&q->stack)) {
         io_pending_t *p = STAILQ_FIRST(&q->stack);
         STAILQ_REMOVE_HEAD(&q->stack, iop_next);
         // FIXME: re-evaluate this.
-        obj_io *io_ctx = (obj_io *) ((char *)p + p->payload);
+        obj_io *io_ctx = (obj_io *)((char *)p + p->payload);
         io_ctx->next = eio_head;
         eio_head = io_ctx;
     }
@@ -398,7 +405,8 @@ void storage_submit_cb(io_queue_t *q) {
 }
 
 // Runs locally in worker thread.
-static void recache_or_free(io_pending_t *pending) {
+static void recache_or_free(io_pending_t *pending)
+{
     // re-cast to our specific struct.
     io_pending_storage_t *p = (io_pending_storage_t *)pending;
 
@@ -443,11 +451,11 @@ static void recache_or_free(io_pending_t *pending) {
         void *hold_lock = item_trylock(hv);
         if (hold_lock != NULL) {
             item *h_it = p->hdr_it;
-            uint8_t flags = ITEM_LINKED|ITEM_FETCHED|ITEM_ACTIVE;
+            uint8_t flags = ITEM_LINKED | ITEM_FETCHED | ITEM_ACTIVE;
             // Item must be recently hit at least twice to recache.
             if (((h_it->it_flags & flags) == flags) &&
-                    h_it->time > current_time - ITEM_UPDATE_INTERVAL &&
-                    c->recache_counter++ % settings.ext_recache_rate == 0) {
+                h_it->time > current_time - ITEM_UPDATE_INTERVAL &&
+                c->recache_counter++ % settings.ext_recache_rate == 0) {
                 do_free = false;
                 // In case it's been updated.
                 it->exptime = h_it->exptime;
@@ -476,12 +484,14 @@ static void recache_or_free(io_pending_t *pending) {
 }
 
 // Called after an IO has been returned to the worker thread.
-static void storage_return_cb(io_pending_t *pending) {
+static void storage_return_cb(io_pending_t *pending)
+{
     conn_resp_unsuspend(pending->c, pending->resp);
 }
 
 // Called after responses have been transmitted. Need to free up related data.
-static void storage_finalize_cb(io_pending_t *pending) {
+static void storage_finalize_cb(io_pending_t *pending)
+{
     recache_or_free(pending);
     io_pending_storage_t *p = (io_pending_storage_t *)pending;
     obj_io *io = &p->io_ctx;
@@ -497,7 +507,8 @@ static void storage_finalize_cb(io_pending_t *pending) {
  * WRITE FLUSH THREAD
  */
 
-static int storage_write(void *storage, const int clsid, const int item_age) {
+static int storage_write(void *storage, const int clsid, const int item_age)
+{
     int did_moves = 0;
     struct lru_pull_tail_return it_info;
 
@@ -513,16 +524,14 @@ static int storage_write(void *storage, const int clsid, const int item_age) {
     /* First, storage for the header object */
     size_t orig_ntotal = ITEM_ntotal(it);
     client_flags_t flags;
-    if ((it->it_flags & ITEM_HDR) == 0 &&
-            (item_age == 0 || current_time - it->time > item_age)) {
+    if ((it->it_flags & ITEM_HDR) == 0 && (item_age == 0 || current_time - it->time > item_age)) {
         FLAGS_CONV(it, flags);
         item *hdr_it = do_item_alloc(ITEM_key(it), it->nkey, flags, it->exptime, sizeof(item_hdr));
         /* Run the storage write understanding the start of the item is dirty.
          * We will fill it (time/exptime/etc) from the header item on read.
          */
         if (hdr_it != NULL) {
-            int bucket = (it->it_flags & ITEM_CHUNKED) ?
-                PAGE_BUCKET_CHUNKED : PAGE_BUCKET_DEFAULT;
+            int bucket = (it->it_flags & ITEM_CHUNKED) ? PAGE_BUCKET_CHUNKED : PAGE_BUCKET_DEFAULT;
             // Compress soon to expire items into similar pages.
             if (it->exptime - current_time < settings.ext_low_ttl) {
                 bucket = PAGE_BUCKET_LOWTTL;
@@ -538,39 +547,42 @@ static int storage_write(void *storage, const int clsid, const int item_age) {
             if (extstore_write_request(storage, bucket, bucket, &io) == 0) {
                 // cuddle the hash value into the time field so we don't have
                 // to recalculate it.
-                item *buf_it = (item *) io.buf;
+                item *buf_it = (item *)io.buf;
                 buf_it->time = it_info.hv;
                 // copy from past the headers + time headers.
                 // TODO: should be in items.c
                 if (it->it_flags & ITEM_CHUNKED) {
                     // Need to loop through the item and copy
-                    item_chunk *sch = (item_chunk *) ITEM_schunk(it);
+                    item_chunk *sch = (item_chunk *)ITEM_schunk(it);
                     int remain = orig_ntotal;
                     int copied = 0;
                     // copy original header
                     int hdrtotal = ITEM_ntotal(it) - it->nbytes;
-                    memcpy((char *)io.buf+STORE_OFFSET, (char *)it+STORE_OFFSET, hdrtotal - STORE_OFFSET);
+                    memcpy((char *)io.buf + STORE_OFFSET, (char *)it + STORE_OFFSET,
+                           hdrtotal - STORE_OFFSET);
                     copied = hdrtotal;
                     // copy data in like it were one large object.
                     while (sch && remain) {
                         assert(remain >= sch->used);
-                        memcpy((char *)io.buf+copied, sch->data, sch->used);
+                        memcpy((char *)io.buf + copied, sch->data, sch->used);
                         // FIXME: use one variable?
                         remain -= sch->used;
                         copied += sch->used;
                         sch = sch->next;
                     }
                 } else {
-                    memcpy((char *)io.buf+STORE_OFFSET, (char *)it+STORE_OFFSET, io.len-STORE_OFFSET);
+                    memcpy((char *)io.buf + STORE_OFFSET, (char *)it + STORE_OFFSET,
+                           io.len - STORE_OFFSET);
                 }
                 // crc what we copied so we can do it sequentially.
                 buf_it->it_flags &= ~ITEM_LINKED;
-                buf_it->exptime = crc32c(0, (char*)io.buf+STORE_OFFSET, orig_ntotal-STORE_OFFSET);
+                buf_it->exptime =
+                    crc32c(0, (char *)io.buf + STORE_OFFSET, orig_ntotal - STORE_OFFSET);
                 extstore_write(storage, &io);
-                item_hdr *hdr = (item_hdr *) ITEM_data(hdr_it);
+                item_hdr *hdr = (item_hdr *)ITEM_data(hdr_it);
                 hdr->page_version = io.page_version;
                 hdr->page_id = io.page_id;
-                hdr->offset  = io.offset;
+                hdr->offset = io.offset;
                 // overload nbytes for the header it
                 hdr_it->nbytes = it->nbytes;
                 /* success! Now we need to fill relevant data into the new
@@ -596,7 +608,8 @@ static pthread_t storage_write_tid;
 static pthread_mutex_t storage_write_plock;
 #define WRITE_SLEEP_MIN 200
 
-static void *storage_write_thread(void *arg) {
+static void *storage_write_thread(void *arg)
+{
     void *storage = arg;
     // NOTE: ignoring overflow since that would take years of uptime in a
     // specific load pattern of never going to sleep.
@@ -634,7 +647,7 @@ static void *storage_write_thread(void *arg) {
             to_sleep = settings.ext_max_sleep;
 
         // the largest items have the least overhead from going to disk.
-        for (int x = MAX_NUMBER_OF_SLAB_CLASSES-1; x > 0; x--) {
+        for (int x = MAX_NUMBER_OF_SLAB_CLASSES - 1; x > 0; x--) {
             bool did_move = false;
             bool mem_limit_reached = false;
             unsigned int chunks_free;
@@ -646,8 +659,7 @@ static void *storage_write_thread(void *arg) {
 
             // Avoid extra slab lock calls during heavy writing.
             unsigned int chunks_perpage = 0;
-            chunks_free = slabs_available_chunks(x, &mem_limit_reached,
-                    &chunks_perpage);
+            chunks_free = slabs_available_chunks(x, &mem_limit_reached, &chunks_perpage);
 
             if (chunks_perpage == 0) {
                 // no slab class here, skip.
@@ -749,22 +761,23 @@ static void *storage_write_thread(void *arg) {
     return 0;
 }*/
 
-void storage_write_pause(void) {
+void storage_write_pause(void)
+{
     pthread_mutex_lock(&storage_write_plock);
 }
 
-void storage_write_resume(void) {
+void storage_write_resume(void)
+{
     pthread_mutex_unlock(&storage_write_plock);
 }
 
-int start_storage_write_thread(void *arg) {
+int start_storage_write_thread(void *arg)
+{
     int ret;
 
     pthread_mutex_init(&storage_write_plock, NULL);
-    if ((ret = pthread_create(&storage_write_tid, NULL,
-        storage_write_thread, arg)) != 0) {
-        fprintf(stderr, "Can't create storage_write thread: %s\n",
-            strerror(ret));
+    if ((ret = pthread_create(&storage_write_tid, NULL, storage_write_thread, arg)) != 0) {
+        fprintf(stderr, "Can't create storage_write thread: %s\n", strerror(ret));
         return -1;
     }
     thread_setname(storage_write_tid, "mc-ext-write");
@@ -783,7 +796,7 @@ typedef struct __storage_buk {
     unsigned int pages_used;
     unsigned int pages_total;
     unsigned int bytes_fragmented; // fragmented bytes for low page
-    bool do_compact; // indicate this bucket should do a compaction.
+    bool do_compact;               // indicate this bucket should do a compaction.
     bool do_compact_drop;
 } _storage_buk;
 
@@ -796,9 +809,10 @@ struct _compact_flags {
 
 /* Fetch stats from the external storage system and decide to compact.
  */
-static int storage_compact_check(void *storage, logger *l,
-        uint32_t *page_id, uint64_t *page_version,
-        uint64_t *page_size, struct _compact_flags *flags) {
+static int storage_compact_check(void *storage, logger *l, uint32_t *page_id,
+                                 uint64_t *page_version, uint64_t *page_size,
+                                 struct _compact_flags *flags)
+{
     struct extstore_stats st;
     _storage_buk buckets[PAGE_BUCKET_COUNT];
     _storage_buk *buk = NULL;
@@ -815,8 +829,7 @@ static int storage_compact_check(void *storage, logger *l,
     flags->drop_unread = 0;
 
     frag_limit = st.page_size * settings.ext_max_frag;
-    LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_FRAGINFO,
-            NULL, settings.ext_max_frag, frag_limit);
+    LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_FRAGINFO, NULL, settings.ext_max_frag, frag_limit);
     st.page_data = calloc(st.page_count, sizeof(struct extstore_page_data));
     extstore_get_page_data(storage, &st);
 
@@ -885,8 +898,8 @@ static int storage_compact_check(void *storage, logger *l,
                 *page_id = buk->low_page;
                 *page_version = buk->low_version;
                 return 1;
-            } else if (buk->pages_free < settings.ext_drop_under
-                    && buk->lowest_version != ULLONG_MAX) {
+            } else if (buk->pages_free < settings.ext_drop_under &&
+                       buk->lowest_version != ULLONG_MAX) {
 
                 if (x == PAGE_BUCKET_COLDCOMPACT || x == PAGE_BUCKET_OLD) {
                     // this freeing technique doesn't apply to these buckets.
@@ -930,9 +943,10 @@ struct storage_compact_wrap {
     bool miss; // version flipped out from under us
 };
 
-static void storage_compact_readback(void *storage, logger *l,
-        struct _compact_flags flags, char *readback_buf,
-        uint32_t page_id, uint64_t page_version, uint32_t page_offset, uint64_t read_size) {
+static void storage_compact_readback(void *storage, logger *l, struct _compact_flags flags,
+                                     char *readback_buf, uint32_t page_id, uint64_t page_version,
+                                     uint32_t page_offset, uint64_t read_size)
+{
     uint64_t offset = 0;
     unsigned int rescues = 0;
     unsigned int lost = 0;
@@ -943,7 +957,7 @@ static void storage_compact_readback(void *storage, logger *l,
     while (offset < read_size) {
         item *hdr_it = NULL;
         item_hdr *hdr = NULL;
-        item *it = (item *)(readback_buf+offset);
+        item *it = (item *)(readback_buf + offset);
         unsigned int ntotal;
         // probably zeroed out junk at the end of the wbuf
         if (it->nkey == 0) {
@@ -962,10 +976,10 @@ static void storage_compact_readback(void *storage, logger *l,
 
             // Check validity but don't bother removing it.
             if ((hdr_it->it_flags & ITEM_HDR) && !item_is_flushed(hdr_it) &&
-                   (hdr_it->exptime == 0 || hdr_it->exptime > current_time)) {
+                (hdr_it->exptime == 0 || hdr_it->exptime > current_time)) {
                 hdr = (item_hdr *)ITEM_data(hdr_it);
-                if (hdr->page_id == page_id && hdr->page_version == page_version
-                        && hdr->offset == (int)offset + page_offset) {
+                if (hdr->page_id == page_id && hdr->page_version == page_version &&
+                    hdr->offset == (int)offset + page_offset) {
                     // Item header is still completely valid.
                     extstore_delete(storage, page_id, page_version, 1, ntotal);
                     // special case inactive items.
@@ -1010,7 +1024,8 @@ static void storage_compact_readback(void *storage, logger *l,
                         // re-alloc and replace header.
                         client_flags_t flags;
                         FLAGS_CONV(hdr_it, flags);
-                        item *new_it = do_item_alloc(ITEM_key(hdr_it), hdr_it->nkey, flags, hdr_it->exptime, sizeof(item_hdr));
+                        item *new_it = do_item_alloc(ITEM_key(hdr_it), hdr_it->nkey, flags,
+                                                     hdr_it->exptime, sizeof(item_hdr));
                         if (new_it) {
                             // need to preserve the original item flags, but we
                             // start unlinked, with linked being added during
@@ -1020,7 +1035,7 @@ static void storage_compact_readback(void *storage, logger *l,
                             new_it->nbytes = hdr_it->nbytes;
 
                             // copy the hdr data.
-                            item_hdr *new_hdr = (item_hdr *) ITEM_data(new_it);
+                            item_hdr *new_hdr = (item_hdr *)ITEM_data(new_it);
                             new_hdr->page_version = io.page_version;
                             new_hdr->page_id = io.page_id;
                             new_hdr->offset = io.offset;
@@ -1063,13 +1078,14 @@ static void storage_compact_readback(void *storage, logger *l,
     stats.extstore_compact_resc_cold += rescue_cold;
     stats.extstore_compact_resc_old += rescue_old;
     STATS_UNLOCK();
-    LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_READ_END,
-            NULL, page_id, offset, rescues, lost, skipped);
+    LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_READ_END, NULL, page_id, offset, rescues, lost,
+               skipped);
 }
 
 // wrap lock is held while waiting for this callback, preventing caller thread
 // from fast-looping.
-static void _storage_compact_cb(void *e, obj_io *io, int ret) {
+static void _storage_compact_cb(void *e, obj_io *io, int ret)
+{
     struct storage_compact_wrap *wrap = (struct storage_compact_wrap *)io->data;
     assert(wrap->submitted == true);
 
@@ -1084,7 +1100,8 @@ static void _storage_compact_cb(void *e, obj_io *io, int ret) {
 // TODO: hoist the storage bits from lru_maintainer_thread in here.
 // would be nice if they could avoid hammering the same locks though?
 // I guess it's only COLD. that's probably fine.
-static void *storage_compact_thread(void *arg) {
+static void *storage_compact_thread(void *arg)
+{
     void *storage = arg;
     bool compacting = false;
     uint64_t page_version = 0;
@@ -1121,12 +1138,11 @@ static void *storage_compact_thread(void *arg) {
     pthread_mutex_lock(&storage_compact_plock);
 
     while (1) {
-        if (!compacting && storage_compact_check(storage, l,
-                    &page_id, &page_version, &page_size, &flags)) {
+        if (!compacting &&
+            storage_compact_check(storage, l, &page_id, &page_version, &page_size, &flags)) {
             page_offset = 0;
             compacting = true;
-            LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_START,
-                    NULL, page_id, page_version);
+            LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_START, NULL, page_id, page_version);
         } else {
             pthread_cond_wait(&storage_compact_cond, &storage_compact_plock);
         }
@@ -1144,17 +1160,14 @@ static void *storage_compact_thread(void *arg) {
 
                 extstore_submit_bg(storage, &wrap.io);
             } else if (wrap.miss) {
-                LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_ABORT,
-                        NULL, page_id);
+                LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_ABORT, NULL, page_id);
                 wrap.done = false;
                 wrap.submitted = false;
                 compacting = false;
             } else if (wrap.submitted && wrap.done) {
-                LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_READ_START,
-                        NULL, page_id, page_offset);
-                storage_compact_readback(storage, l, flags,
-                        readback_buf, page_id, page_version, page_offset,
-                        settings.ext_wbuf_size);
+                LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_READ_START, NULL, page_id, page_offset);
+                storage_compact_readback(storage, l, flags, readback_buf, page_id, page_version,
+                                         page_offset, settings.ext_wbuf_size);
                 page_offset += settings.ext_wbuf_size;
                 wrap.done = false;
                 wrap.submitted = false;
@@ -1163,8 +1176,7 @@ static void *storage_compact_thread(void *arg) {
                 wrap.done = false;
                 wrap.submitted = false;
                 extstore_close_page(storage, page_id, page_version);
-                LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_END,
-                        NULL, page_id);
+                LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_COMPACT_END, NULL, page_id);
                 // short cooling period between defragmentation runs.
                 usleep(MIN_STORAGE_COMPACT_SLEEP);
             }
@@ -1191,23 +1203,24 @@ static void *storage_compact_thread(void *arg) {
     return 0;
 }*/
 
-void storage_compact_pause(void) {
+void storage_compact_pause(void)
+{
     pthread_mutex_lock(&storage_compact_plock);
 }
 
-void storage_compact_resume(void) {
+void storage_compact_resume(void)
+{
     pthread_mutex_unlock(&storage_compact_plock);
 }
 
-int start_storage_compact_thread(void *arg) {
+int start_storage_compact_thread(void *arg)
+{
     int ret;
 
     pthread_mutex_init(&storage_compact_plock, NULL);
     pthread_cond_init(&storage_compact_cond, NULL);
-    if ((ret = pthread_create(&storage_compact_tid, NULL,
-        storage_compact_thread, arg)) != 0) {
-        fprintf(stderr, "Can't create storage_compact thread: %s\n",
-            strerror(ret));
+    if ((ret = pthread_create(&storage_compact_tid, NULL, storage_compact_thread, arg)) != 0) {
+        fprintf(stderr, "Can't create storage_compact thread: %s\n", strerror(ret));
         return -1;
     }
     thread_setname(storage_compact_tid, "mc-ext-compact");
@@ -1218,7 +1231,8 @@ int start_storage_compact_thread(void *arg) {
 /*** UTILITY ***/
 // /path/to/file:100G:bucket1
 // FIXME: Modifies argument. copy instead?
-struct extstore_conf_file *storage_conf_parse(char *arg, unsigned int page_size) {
+struct extstore_conf_file *storage_conf_parse(char *arg, unsigned int page_size)
+{
     struct extstore_conf_file *cf = NULL;
     char *b = NULL;
     char *p = strtok_r(arg, ":", &b);
@@ -1233,30 +1247,32 @@ struct extstore_conf_file *storage_conf_parse(char *arg, unsigned int page_size)
 
     p = strtok_r(NULL, ":", &b);
     if (p == NULL) {
-        fprintf(stderr, "must supply size to ext_path, ie: ext_path=/f/e:64m (M|G|T|P supported)\n");
+        fprintf(stderr,
+                "must supply size to ext_path, ie: ext_path=/f/e:64m (M|G|T|P supported)\n");
         goto error;
     }
-    unit = tolower(p[strlen(p)-1]);
-    p[strlen(p)-1] = '\0';
+    unit = tolower(p[strlen(p) - 1]);
+    p[strlen(p) - 1] = '\0';
     // sigh.
     switch (unit) {
-        case 'm':
-            multiplier = 1024 * 1024;
-            break;
-        case 'g':
-            multiplier = 1024 * 1024 * 1024;
-            break;
-        case 't':
-            multiplier = 1024 * 1024;
-            multiplier *= 1024 * 1024;
-            break;
-        case 'p':
-            multiplier = 1024 * 1024;
-            multiplier *= 1024 * 1024 * 1024;
-            break;
-        default:
-            fprintf(stderr, "must supply size to ext_path, ie: ext_path=/f/e:64m (M|G|T|P supported)\n");
-            goto error;
+    case 'm':
+        multiplier = 1024 * 1024;
+        break;
+    case 'g':
+        multiplier = 1024 * 1024 * 1024;
+        break;
+    case 't':
+        multiplier = 1024 * 1024;
+        multiplier *= 1024 * 1024;
+        break;
+    case 'p':
+        multiplier = 1024 * 1024;
+        multiplier *= 1024 * 1024 * 1024;
+        break;
+    default:
+        fprintf(stderr,
+                "must supply size to ext_path, ie: ext_path=/f/e:64m (M|G|T|P supported)\n");
+        goto error;
     }
     base_size = atoi(p);
     multiplier *= base_size;
@@ -1309,7 +1325,8 @@ struct storage_settings {
     struct extstore_conf ext_cf;
 };
 
-void *storage_init_config(struct settings *s) {
+void *storage_init_config(struct settings *s)
+{
     struct storage_settings *cf = calloc(1, sizeof(struct storage_settings));
 
     s->ext_item_size = 512;
@@ -1336,7 +1353,8 @@ void *storage_init_config(struct settings *s) {
 }
 
 // TODO: pass settings struct?
-int storage_read_config(void *conf, char **subopt) {
+int storage_read_config(void *conf, char **subopt)
+{
     struct storage_settings *cf = conf;
     struct extstore_conf *ext_cf = &cf->ext_cf;
     char *subopts_value;
@@ -1359,198 +1377,197 @@ int storage_read_config(void *conf, char **subopt) {
         SLAB_AUTOMOVE_FREERATIO, // FIXME: move this back?
     };
 
-    char *const subopts_tokens[] = {
-        [EXT_PAGE_SIZE] = "ext_page_size",
-        [EXT_WBUF_SIZE] = "ext_wbuf_size",
-        [EXT_THREADS] = "ext_threads",
-        [EXT_IO_DEPTH] = "ext_io_depth",
-        [EXT_PATH] = "ext_path",
-        [EXT_ITEM_SIZE] = "ext_item_size",
-        [EXT_ITEM_AGE] = "ext_item_age",
-        [EXT_LOW_TTL] = "ext_low_ttl",
-        [EXT_RECACHE_RATE] = "ext_recache_rate",
-        [EXT_COMPACT_UNDER] = "ext_compact_under",
-        [EXT_DROP_UNDER] = "ext_drop_under",
-        [EXT_MAX_SLEEP] = "ext_max_sleep",
-        [EXT_MAX_FRAG] = "ext_max_frag",
-        [EXT_DROP_UNREAD] = "ext_drop_unread",
-        [SLAB_AUTOMOVE_FREERATIO] = "slab_automove_freeratio",
-        NULL
-    };
+    char *const subopts_tokens[] = {[EXT_PAGE_SIZE] = "ext_page_size",
+                                    [EXT_WBUF_SIZE] = "ext_wbuf_size",
+                                    [EXT_THREADS] = "ext_threads",
+                                    [EXT_IO_DEPTH] = "ext_io_depth",
+                                    [EXT_PATH] = "ext_path",
+                                    [EXT_ITEM_SIZE] = "ext_item_size",
+                                    [EXT_ITEM_AGE] = "ext_item_age",
+                                    [EXT_LOW_TTL] = "ext_low_ttl",
+                                    [EXT_RECACHE_RATE] = "ext_recache_rate",
+                                    [EXT_COMPACT_UNDER] = "ext_compact_under",
+                                    [EXT_DROP_UNDER] = "ext_drop_under",
+                                    [EXT_MAX_SLEEP] = "ext_max_sleep",
+                                    [EXT_MAX_FRAG] = "ext_max_frag",
+                                    [EXT_DROP_UNREAD] = "ext_drop_unread",
+                                    [SLAB_AUTOMOVE_FREERATIO] = "slab_automove_freeratio",
+                                    NULL};
 
     switch (getsubopt(subopt, subopts_tokens, &subopts_value)) {
-        case EXT_PAGE_SIZE:
-            if (cf->storage_file) {
-                fprintf(stderr, "Must specify ext_page_size before any ext_path arguments\n");
-                return 1;
-            }
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_page_size argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &ext_cf->page_size)) {
-                fprintf(stderr, "could not parse argument to ext_page_size\n");
-                return 1;
-            }
-            ext_cf->page_size *= 1024 * 1024; /* megabytes */
-            break;
-        case EXT_WBUF_SIZE:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_wbuf_size argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &ext_cf->wbuf_size)) {
-                fprintf(stderr, "could not parse argument to ext_wbuf_size\n");
-                return 1;
-            }
-            ext_cf->wbuf_size *= 1024 * 1024; /* megabytes */
-            settings.ext_wbuf_size = ext_cf->wbuf_size;
-            break;
-        case EXT_THREADS:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_threads argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &ext_cf->io_threadcount)) {
-                fprintf(stderr, "could not parse argument to ext_threads\n");
-                return 1;
-            }
-            break;
-        case EXT_IO_DEPTH:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_io_depth argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &ext_cf->io_depth)) {
-                fprintf(stderr, "could not parse argument to ext_io_depth\n");
-                return 1;
-            }
-            break;
-        case EXT_ITEM_SIZE:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_item_size argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &settings.ext_item_size)) {
-                fprintf(stderr, "could not parse argument to ext_item_size\n");
-                return 1;
-            }
-            break;
-        case EXT_ITEM_AGE:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_item_age argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &settings.ext_item_age)) {
-                fprintf(stderr, "could not parse argument to ext_item_age\n");
-                return 1;
-            }
-            break;
-        case EXT_LOW_TTL:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_low_ttl argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &settings.ext_low_ttl)) {
-                fprintf(stderr, "could not parse argument to ext_low_ttl\n");
-                return 1;
-            }
-            break;
-        case EXT_RECACHE_RATE:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_recache_rate argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &settings.ext_recache_rate)) {
-                fprintf(stderr, "could not parse argument to ext_recache_rate\n");
-                return 1;
-            }
-            break;
-        case EXT_COMPACT_UNDER:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_compact_under argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &settings.ext_compact_under)) {
-                fprintf(stderr, "could not parse argument to ext_compact_under\n");
-                return 1;
-            }
-            break;
-        case EXT_DROP_UNDER:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_drop_under argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &settings.ext_drop_under)) {
-                fprintf(stderr, "could not parse argument to ext_drop_under\n");
-                return 1;
-            }
-            break;
-        case EXT_MAX_SLEEP:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_max_sleep argument\n");
-                return 1;
-            }
-            if (!safe_strtoul(subopts_value, &settings.ext_max_sleep)) {
-                fprintf(stderr, "could not parse argument to ext_max_sleep\n");
-                return 1;
-            }
-            break;
-        case EXT_MAX_FRAG:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing ext_max_frag argument\n");
-                return 1;
-            }
-            if (!safe_strtod(subopts_value, &settings.ext_max_frag)) {
-                fprintf(stderr, "could not parse argument to ext_max_frag\n");
-                return 1;
-            }
-            break;
-        case SLAB_AUTOMOVE_FREERATIO:
-            if (subopts_value == NULL) {
-                fprintf(stderr, "Missing slab_automove_freeratio argument\n");
-                return 1;
-            }
-            if (!safe_strtod(subopts_value, &settings.slab_automove_freeratio)) {
-                fprintf(stderr, "could not parse argument to slab_automove_freeratio\n");
-                return 1;
-            }
-            break;
-        case EXT_DROP_UNREAD:
-            settings.ext_drop_unread = true;
-            break;
-        case EXT_PATH:
-            if (subopts_value) {
-                struct extstore_conf_file *tmp = storage_conf_parse(subopts_value, ext_cf->page_size);
-                if (tmp == NULL) {
-                    fprintf(stderr, "failed to parse ext_path argument\n");
-                    return 1;
-                }
-                if (cf->storage_file != NULL) {
-                    tmp->next = cf->storage_file;
-                }
-                cf->storage_file = tmp;
-            } else {
-                fprintf(stderr, "missing argument to ext_path, ie: ext_path=/d/file:5G\n");
-                return 1;
-            }
-            break;
-        default:
-            fprintf(stderr, "Illegal suboption \"%s\"\n", subopts_value);
+    case EXT_PAGE_SIZE:
+        if (cf->storage_file) {
+            fprintf(stderr, "Must specify ext_page_size before any ext_path arguments\n");
             return 1;
+        }
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_page_size argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &ext_cf->page_size)) {
+            fprintf(stderr, "could not parse argument to ext_page_size\n");
+            return 1;
+        }
+        ext_cf->page_size *= 1024 * 1024; /* megabytes */
+        break;
+    case EXT_WBUF_SIZE:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_wbuf_size argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &ext_cf->wbuf_size)) {
+            fprintf(stderr, "could not parse argument to ext_wbuf_size\n");
+            return 1;
+        }
+        ext_cf->wbuf_size *= 1024 * 1024; /* megabytes */
+        settings.ext_wbuf_size = ext_cf->wbuf_size;
+        break;
+    case EXT_THREADS:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_threads argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &ext_cf->io_threadcount)) {
+            fprintf(stderr, "could not parse argument to ext_threads\n");
+            return 1;
+        }
+        break;
+    case EXT_IO_DEPTH:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_io_depth argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &ext_cf->io_depth)) {
+            fprintf(stderr, "could not parse argument to ext_io_depth\n");
+            return 1;
+        }
+        break;
+    case EXT_ITEM_SIZE:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_item_size argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &settings.ext_item_size)) {
+            fprintf(stderr, "could not parse argument to ext_item_size\n");
+            return 1;
+        }
+        break;
+    case EXT_ITEM_AGE:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_item_age argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &settings.ext_item_age)) {
+            fprintf(stderr, "could not parse argument to ext_item_age\n");
+            return 1;
+        }
+        break;
+    case EXT_LOW_TTL:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_low_ttl argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &settings.ext_low_ttl)) {
+            fprintf(stderr, "could not parse argument to ext_low_ttl\n");
+            return 1;
+        }
+        break;
+    case EXT_RECACHE_RATE:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_recache_rate argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &settings.ext_recache_rate)) {
+            fprintf(stderr, "could not parse argument to ext_recache_rate\n");
+            return 1;
+        }
+        break;
+    case EXT_COMPACT_UNDER:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_compact_under argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &settings.ext_compact_under)) {
+            fprintf(stderr, "could not parse argument to ext_compact_under\n");
+            return 1;
+        }
+        break;
+    case EXT_DROP_UNDER:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_drop_under argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &settings.ext_drop_under)) {
+            fprintf(stderr, "could not parse argument to ext_drop_under\n");
+            return 1;
+        }
+        break;
+    case EXT_MAX_SLEEP:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_max_sleep argument\n");
+            return 1;
+        }
+        if (!safe_strtoul(subopts_value, &settings.ext_max_sleep)) {
+            fprintf(stderr, "could not parse argument to ext_max_sleep\n");
+            return 1;
+        }
+        break;
+    case EXT_MAX_FRAG:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing ext_max_frag argument\n");
+            return 1;
+        }
+        if (!safe_strtod(subopts_value, &settings.ext_max_frag)) {
+            fprintf(stderr, "could not parse argument to ext_max_frag\n");
+            return 1;
+        }
+        break;
+    case SLAB_AUTOMOVE_FREERATIO:
+        if (subopts_value == NULL) {
+            fprintf(stderr, "Missing slab_automove_freeratio argument\n");
+            return 1;
+        }
+        if (!safe_strtod(subopts_value, &settings.slab_automove_freeratio)) {
+            fprintf(stderr, "could not parse argument to slab_automove_freeratio\n");
+            return 1;
+        }
+        break;
+    case EXT_DROP_UNREAD:
+        settings.ext_drop_unread = true;
+        break;
+    case EXT_PATH:
+        if (subopts_value) {
+            struct extstore_conf_file *tmp = storage_conf_parse(subopts_value, ext_cf->page_size);
+            if (tmp == NULL) {
+                fprintf(stderr, "failed to parse ext_path argument\n");
+                return 1;
+            }
+            if (cf->storage_file != NULL) {
+                tmp->next = cf->storage_file;
+            }
+            cf->storage_file = tmp;
+        } else {
+            fprintf(stderr, "missing argument to ext_path, ie: ext_path=/d/file:5G\n");
+            return 1;
+        }
+        break;
+    default:
+        fprintf(stderr, "Illegal suboption \"%s\"\n", subopts_value);
+        return 1;
     }
 
     return 0;
 }
 
-int storage_check_config(void *conf) {
+int storage_check_config(void *conf)
+{
     struct storage_settings *cf = conf;
     struct extstore_conf *ext_cf = &cf->ext_cf;
 
     if (cf->storage_file) {
         if (settings.item_size_max > ext_cf->wbuf_size) {
             fprintf(stderr, "-I (item_size_max: %d) cannot be larger than ext_wbuf_size: %d\n",
-                settings.item_size_max, ext_cf->wbuf_size);
+                    settings.item_size_max, ext_cf->wbuf_size);
             return 1;
         }
 
@@ -1565,7 +1582,8 @@ int storage_check_config(void *conf) {
     return 2;
 }
 
-void *storage_init(void *conf) {
+void *storage_init(void *conf)
+{
     struct storage_settings *cf = conf;
     struct extstore_conf *ext_cf = &cf->ext_cf;
 
@@ -1587,8 +1605,7 @@ void *storage_init(void *conf) {
     settings.ext_global_pool_min = 0;
     storage = extstore_init(cf->storage_file, ext_cf, &eres);
     if (storage == NULL) {
-        fprintf(stderr, "Failed to initialize external storage: %s\n",
-                extstore_err(eres));
+        fprintf(stderr, "Failed to initialize external storage: %s\n", extstore_err(eres));
         if (eres == EXTSTORE_INIT_OPEN_FAIL) {
             perror("extstore open");
         }

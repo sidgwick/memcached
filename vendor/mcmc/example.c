@@ -1,19 +1,20 @@
+#include <assert.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <assert.h>
-#include <stdint.h>
-#include <poll.h>
-#include <signal.h>
-#include <sys/uio.h>
-#include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/uio.h>
 
 #include "mcmc.h"
 
 // in this form the socket syscalls are handled externally to the client, so
 // we need to parse the protocol out of a buffer directly.
-static void show_response_buffer(void *c, char *rbuf, size_t bufsize) {
+static void show_response_buffer(void *c, char *rbuf, size_t bufsize)
+{
     int status;
     mcmc_resp_t resp;
     char *val = NULL;
@@ -142,18 +143,16 @@ static void show_response(void *c, char *rbuf, size_t bufsize) {
     }
 }
 */
-void buffer_mode(void) {
+void buffer_mode(void)
+{
     void *c = malloc(mcmc_size(MCMC_OPTION_BLANK));
     size_t bufsize = mcmc_min_buffer_size(MCMC_OPTION_BLANK) * 2;
     char *rbuf = malloc(bufsize);
 
     int status = mcmc_connect(c, "127.0.0.1", "11211", MCMC_OPTION_BLANK);
 
-    char *requests[5] = {"get foo\r\n",
-        "get foob\r\n",
-        "mg foo s t v\r\n",
-        "mg doof s t v Omoo k\r\n",
-        ""};
+    char *requests[5] = {"get foo\r\n", "get foob\r\n", "mg foo s t v\r\n",
+                         "mg doof s t v Omoo k\r\n", ""};
 
     for (int x = 0; strlen(requests[x]) != 0; x++) {
         status = mcmc_send_request(c, requests[x], strlen(requests[x]), 1);
@@ -166,10 +165,10 @@ void buffer_mode(void) {
         // Regardless of what command we sent, this should print out the response.
         show_response_buffer(c, rbuf, bufsize);
     }
-
 }
 
-int main (int argc, char *agv[]) {
+int main(int argc, char *agv[])
+{
     // TODO: detect if C is pre-C11?
     printf("C version: %ld\n", __STDC_VERSION__);
 
@@ -177,7 +176,7 @@ int main (int argc, char *agv[]) {
         perror("signal");
         exit(1);
     }
-/*
+    /*
     void *c = malloc(mcmc_size(MCMC_OPTION_BLANK));
     // we only "need" the minimum buf size.
     // buffers large enough to fit return values result in fewer syscalls.

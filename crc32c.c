@@ -41,8 +41,8 @@
    1.4  31 May 2021  Correct register constraints on assembly instructions
  */
 
-#include <pthread.h>
 #include "crc32c.h"
+#include <pthread.h>
 
 crc_func crc32c;
 
@@ -59,7 +59,8 @@ uint32_t crc32c_sw_big(uint32_t crc, void const *buf, size_t len);
    GF(2).  Each element is a bit in an unsigned integer.  mat must have at
    least as many entries as the power of two for most significant one bit in
    vec. */
-static inline uint32_t gf2_matrix_times(uint32_t *mat, uint32_t vec) {
+static inline uint32_t gf2_matrix_times(uint32_t *mat, uint32_t vec)
+{
     uint32_t sum = 0;
     while (vec) {
         if (vec & 1)
@@ -72,7 +73,8 @@ static inline uint32_t gf2_matrix_times(uint32_t *mat, uint32_t vec) {
 
 /* Multiply a matrix by itself over GF(2).  Both mat and square must have 32
    rows. */
-static inline void gf2_matrix_square(uint32_t *square, uint32_t *mat) {
+static inline void gf2_matrix_square(uint32_t *square, uint32_t *mat)
+{
     for (unsigned n = 0; n < 32; n++)
         square[n] = gf2_matrix_times(mat, mat[n]);
 }
@@ -82,11 +84,12 @@ static inline void gf2_matrix_square(uint32_t *square, uint32_t *mat) {
    largest power of two less than len.  The result for len == 0 is the same as
    for len == 1.  A version of this routine could be easily written for any
    len, but that is not needed for this application. */
-static void crc32c_zeros_op(uint32_t *even, size_t len) {
-    uint32_t odd[32];       /* odd-power-of-two zeros operator */
+static void crc32c_zeros_op(uint32_t *even, size_t len)
+{
+    uint32_t odd[32]; /* odd-power-of-two zeros operator */
 
     /* put operator for one zero bit in odd */
-    odd[0] = POLY;              /* CRC-32C polynomial */
+    odd[0] = POLY; /* CRC-32C polynomial */
     uint32_t row = 1;
     for (unsigned n = 1; n < 32; n++) {
         odd[n] = row;
@@ -118,7 +121,8 @@ static void crc32c_zeros_op(uint32_t *even, size_t len) {
 
 /* Take a length and build four lookup tables for applying the zeros operator
    for that length, byte-by-byte on the operand. */
-static void crc32c_zeros(uint32_t zeros[][256], size_t len) {
+static void crc32c_zeros(uint32_t zeros[][256], size_t len)
+{
     uint32_t op[32];
 
     crc32c_zeros_op(op, len);
@@ -131,9 +135,10 @@ static void crc32c_zeros(uint32_t zeros[][256], size_t len) {
 }
 
 /* Apply the zeros operator table to crc. */
-static inline uint32_t crc32c_shift(uint32_t zeros[][256], uint32_t crc) {
-    return zeros[0][crc & 0xff] ^ zeros[1][(crc >> 8) & 0xff] ^
-           zeros[2][(crc >> 16) & 0xff] ^ zeros[3][crc >> 24];
+static inline uint32_t crc32c_shift(uint32_t zeros[][256], uint32_t crc)
+{
+    return zeros[0][crc & 0xff] ^ zeros[1][(crc >> 8) & 0xff] ^ zeros[2][(crc >> 16) & 0xff] ^
+           zeros[3][crc >> 24];
 }
 
 /* Block sizes for three-way parallel crc computation.  LONG and SHORT must
@@ -152,25 +157,28 @@ static uint32_t crc32c_long[4][256];
 static uint32_t crc32c_short[4][256];
 
 /* Initialize tables for shifting crcs. */
-static void crc32c_init_hw(void) {
+static void crc32c_init_hw(void)
+{
     crc32c_zeros(crc32c_long, LONG);
     crc32c_zeros(crc32c_short, SHORT);
 }
 
 /* Compute CRC-32C using the Intel hardware instruction. */
-static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len) {
+static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len)
+{
     /* populate shift tables the first time through */
     pthread_once(&crc32c_once_hw, crc32c_init_hw);
 
     /* pre-process the crc */
     crc = ~crc;
-    uint64_t crc0 = crc;            /* 64-bits for crc32q instruction */
+    uint64_t crc0 = crc; /* 64-bits for crc32q instruction */
 
     /* compute the crc for up to seven leading bytes to bring the data pointer
        to an eight-byte boundary */
     unsigned char const *next = buf;
     while (len && ((uintptr_t)next & 7) != 0) {
-        __asm__("crc32b\t" "(%1), %0"
+        __asm__("crc32b\t"
+                "(%1), %0"
                 : "+r"(crc0)
                 : "r"(next), "m"(*next));
         next++;
@@ -181,12 +189,13 @@ static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len) {
        instructions, each on LONG bytes -- this is optimized for the Nehalem,
        Westmere, Sandy Bridge, and Ivy Bridge architectures, which have a
        throughput of one crc per cycle, but a latency of three cycles */
-    while (len >= LONG*3) {
+    while (len >= LONG * 3) {
         uint64_t crc1 = 0;
         uint64_t crc2 = 0;
-        unsigned char const * const end = next + LONG;
+        unsigned char const *const end = next + LONG;
         do {
-            __asm__("crc32q\t" "(%3), %0\n\t"
+            __asm__("crc32q\t"
+                    "(%3), %0\n\t"
                     "crc32q\t" LONGx1 "(%3), %1\n\t"
                     "crc32q\t" LONGx2 "(%3), %2"
                     : "+r"(crc0), "+r"(crc1), "+r"(crc2)
@@ -195,18 +204,19 @@ static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len) {
         } while (next < end);
         crc0 = crc32c_shift(crc32c_long, crc0) ^ crc1;
         crc0 = crc32c_shift(crc32c_long, crc0) ^ crc2;
-        next += LONG*2;
-        len -= LONG*3;
+        next += LONG * 2;
+        len -= LONG * 3;
     }
 
     /* do the same thing, but now on SHORT*3 blocks for the remaining data less
        than a LONG*3 block */
-    while (len >= SHORT*3) {
+    while (len >= SHORT * 3) {
         uint64_t crc1 = 0;
         uint64_t crc2 = 0;
-        unsigned char const * const end = next + SHORT;
+        unsigned char const *const end = next + SHORT;
         do {
-            __asm__("crc32q\t" "(%3), %0\n\t"
+            __asm__("crc32q\t"
+                    "(%3), %0\n\t"
                     "crc32q\t" SHORTx1 "(%3), %1\n\t"
                     "crc32q\t" SHORTx2 "(%3), %2"
                     : "+r"(crc0), "+r"(crc1), "+r"(crc2)
@@ -215,16 +225,17 @@ static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len) {
         } while (next < end);
         crc0 = crc32c_shift(crc32c_short, crc0) ^ crc1;
         crc0 = crc32c_shift(crc32c_short, crc0) ^ crc2;
-        next += SHORT*2;
-        len -= SHORT*3;
+        next += SHORT * 2;
+        len -= SHORT * 3;
     }
 
     /* compute the crc on the remaining eight-byte units less than a SHORT*3
        block */
     {
-        unsigned char const * const end = next + (len - (len & 7));
+        unsigned char const *const end = next + (len - (len & 7));
         while (next < end) {
-            __asm__("crc32q\t" "(%1), %0"
+            __asm__("crc32q\t"
+                    "(%1), %0"
                     : "+r"(crc0)
                     : "r"(next), "m"(*next));
             next += 8;
@@ -234,7 +245,8 @@ static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len) {
 
     /* compute the crc for up to seven trailing bytes */
     while (len) {
-        __asm__("crc32b\t" "(%1), %0"
+        __asm__("crc32b\t"
+                "(%1), %0"
                 : "+r"(crc0)
                 : "r"(next), "m"(*next));
         next++;
@@ -250,20 +262,18 @@ static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len) {
    cpuid instruction itself, which was introduced on the 486SL in 1992, so this
    will fail on earlier x86 processors.  cpuid works on all Pentium and later
    processors. */
-#define SSE42(have) \
-    do { \
-        uint32_t eax, ecx; \
-        eax = 1; \
-        __asm__("cpuid" \
-                : "=c"(ecx) \
-                : "a"(eax) \
-                : "%ebx", "%edx"); \
-        (have) = (ecx >> 20) & 1; \
+#define SSE42(have)                                                                                \
+    do {                                                                                           \
+        uint32_t eax, ecx;                                                                         \
+        eax = 1;                                                                                   \
+        __asm__("cpuid" : "=c"(ecx) : "a"(eax) : "%ebx", "%edx");                                  \
+        (have) = (ecx >> 20) & 1;                                                                  \
     } while (0)
 
 /* Compute a CRC-32C.  If the crc32 instruction is available, use the hardware
    version.  Otherwise, use the software version. */
-void crc32c_init(void) {
+void crc32c_init(void)
+{
     int sse42;
 
     SSE42(sse42);
@@ -284,19 +294,24 @@ void crc32c_init(void) {
 #if defined(HWCAP_CRC32)
 static inline uint32_t crc32cx(uint32_t crc, const uint64_t data)
 {
-        asm(".arch_extension crc\n"
-        "crc32cx %w0, %w0, %x1" : "+r" (crc) : "r" (data));
-        return crc;
+    asm(".arch_extension crc\n"
+        "crc32cx %w0, %w0, %x1"
+        : "+r"(crc)
+        : "r"(data));
+    return crc;
 }
 
 static inline uint32_t crc32cb(uint32_t crc, const uint8_t data)
 {
-        asm(".arch_extension crc\n"
-            "crc32cb %w0, %w0, %w1" : "+r" (crc) : "r" (data));
-        return crc;
+    asm(".arch_extension crc\n"
+        "crc32cb %w0, %w0, %w1"
+        : "+r"(crc)
+        : "r"(data));
+    return crc;
 }
 
-static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len) {
+static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len)
+{
     crc = ~crc;
     unsigned char const *next = buf;
 
@@ -335,7 +350,8 @@ static uint32_t crc32c_hw(uint32_t crc, void const *buf, size_t len) {
     return ~crc;
 }
 
-void crc32c_init(void) {
+void crc32c_init(void)
+{
 #if defined(__linux__)
     uint64_t auxv = getauxval(AT_HWCAP);
 
@@ -347,17 +363,19 @@ void crc32c_init(void) {
     size_t size = sizeof(armv8_crc32);
 
     if (sysctlbyname("hw.optional.armv8_crc32", &armv8_crc32, &size, NULL, 0) == 0 &&
-       armv8_crc32 == 1)
+        armv8_crc32 == 1)
         crc32c = crc32c_hw;
 #endif
 }
 #else /* no hw crc32 on arm64 system supported? old compiler/libc/kernel? */
-void crc32c_init(void) {
+void crc32c_init(void)
+{
     crc32c = crc32c_sw;
 }
 #endif
 #else /* !__x86_64__i && !__aarch64__ */
-void crc32c_init(void) {
+void crc32c_init(void)
+{
     crc32c = crc32c_sw;
 }
 
@@ -366,7 +384,8 @@ void crc32c_init(void) {
 /* Construct table for software CRC-32C little-endian calculation. */
 static pthread_once_t crc32c_once_little = PTHREAD_ONCE_INIT;
 static uint32_t crc32c_table_little[8][256];
-static void crc32c_init_sw_little(void) {
+static void crc32c_init_sw_little(void)
+{
     for (unsigned n = 0; n < 256; n++) {
         uint32_t crc = n;
         crc = crc & 1 ? (crc >> 1) ^ POLY : crc >> 1;
@@ -390,7 +409,8 @@ static void crc32c_init_sw_little(void) {
 
 /* Compute a CRC-32C in software assuming a little-endian architecture,
    constructing the required table if that hasn't already been done. */
-uint32_t crc32c_sw_little(uint32_t crc, void const *buf, size_t len) {
+uint32_t crc32c_sw_little(uint32_t crc, void const *buf, size_t len)
+{
     unsigned char const *next = buf;
 
     pthread_once(&crc32c_once_little, crc32c_init_sw_little);
@@ -409,8 +429,7 @@ uint32_t crc32c_sw_little(uint32_t crc, void const *buf, size_t len) {
                    crc32c_table_little[4][(crcw >> 24) & 0xff] ^
                    crc32c_table_little[3][(crcw >> 32) & 0xff] ^
                    crc32c_table_little[2][(crcw >> 40) & 0xff] ^
-                   crc32c_table_little[1][(crcw >> 48) & 0xff] ^
-                   crc32c_table_little[0][crcw >> 56];
+                   crc32c_table_little[1][(crcw >> 48) & 0xff] ^ crc32c_table_little[0][crcw >> 56];
             next += 8;
             len -= 8;
         } while (len >= 8);
@@ -424,11 +443,12 @@ uint32_t crc32c_sw_little(uint32_t crc, void const *buf, size_t len) {
 }
 
 /* Swap the bytes in a uint64_t.  (Only for big-endian.) */
-#if defined(__has_builtin) || (defined(__GNUC__) && \
-    (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 3)))
-#  define swap __builtin_bswap64
+#if defined(__has_builtin) ||                                                                      \
+    (defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 3)))
+#define swap __builtin_bswap64
 #else
-static inline uint64_t swap(uint64_t x) {
+static inline uint64_t swap(uint64_t x)
+{
     x = ((x << 8) & 0xff00ff00ff00ff00) | ((x >> 8) & 0xff00ff00ff00ff);
     x = ((x << 16) & 0xffff0000ffff0000) | ((x >> 16) & 0xffff0000ffff);
     return (x << 32) | (x >> 32);
@@ -439,7 +459,8 @@ static inline uint64_t swap(uint64_t x) {
 static pthread_once_t crc32c_once_big = PTHREAD_ONCE_INIT;
 static uint32_t crc32c_table_big_byte[256];
 static uint64_t crc32c_table_big[8][256];
-static void crc32c_init_sw_big(void) {
+static void crc32c_init_sw_big(void)
+{
     for (unsigned n = 0; n < 256; n++) {
         uint32_t crc = n;
         crc = crc & 1 ? (crc >> 1) ^ POLY : crc >> 1;
@@ -464,7 +485,8 @@ static void crc32c_init_sw_big(void) {
 
 /* Compute a CRC-32C in software assuming a big-endian architecture,
    constructing the required tables if that hasn't already been done. */
-uint32_t crc32c_sw_big(uint32_t crc, void const *buf, size_t len) {
+uint32_t crc32c_sw_big(uint32_t crc, void const *buf, size_t len)
+{
     unsigned char const *next = buf;
 
     pthread_once(&crc32c_once_big, crc32c_init_sw_big);
@@ -477,14 +499,12 @@ uint32_t crc32c_sw_big(uint32_t crc, void const *buf, size_t len) {
         uint64_t crcw = swap(crc);
         do {
             crcw ^= *(uint64_t const *)next;
-            crcw = crc32c_table_big[0][crcw & 0xff] ^
-                   crc32c_table_big[1][(crcw >> 8) & 0xff] ^
+            crcw = crc32c_table_big[0][crcw & 0xff] ^ crc32c_table_big[1][(crcw >> 8) & 0xff] ^
                    crc32c_table_big[2][(crcw >> 16) & 0xff] ^
                    crc32c_table_big[3][(crcw >> 24) & 0xff] ^
                    crc32c_table_big[4][(crcw >> 32) & 0xff] ^
                    crc32c_table_big[5][(crcw >> 40) & 0xff] ^
-                   crc32c_table_big[6][(crcw >> 48) & 0xff] ^
-                   crc32c_table_big[7][(crcw >> 56)];
+                   crc32c_table_big[6][(crcw >> 48) & 0xff] ^ crc32c_table_big[7][(crcw >> 56)];
             next += 8;
             len -= 8;
         } while (len >= 8);
@@ -504,7 +524,8 @@ uint32_t crc32c_sw_big(uint32_t crc, void const *buf, size_t len) {
    removed by the optimizer.  If not, then the proper routines and tables will
    be used, even if the endianess is changed mid-stream.  (Yes, there are
    processors that permit that -- go figure.) */
-uint32_t crc32c_sw(uint32_t crc, void const *buf, size_t len) {
+uint32_t crc32c_sw(uint32_t crc, void const *buf, size_t len)
+{
     static int const little = 1;
     if (*(char const *)&little)
         return crc32c_sw_little(crc, buf, len);

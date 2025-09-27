@@ -2,16 +2,17 @@
 
 #include "memcached.h"
 
-static void display(const char *name, size_t size) {
+static void display(const char *name, size_t size)
+{
     printf("%s\t%d\n", name, (int)size);
 }
 
-int main(int argc, char **argv) {
+int main(int argc, char **argv)
+{
 
     display("Slab Stats", sizeof(struct slab_stats));
     display("Thread stats",
-            sizeof(struct thread_stats)
-            - (MAX_NUMBER_OF_SLAB_CLASSES * sizeof(struct slab_stats)));
+            sizeof(struct thread_stats) - (MAX_NUMBER_OF_SLAB_CLASSES * sizeof(struct slab_stats)));
     display("Global stats", sizeof(struct stats));
     display("Settings", sizeof(struct settings));
     display("Item (no cas)", sizeof(item));
@@ -19,8 +20,7 @@ int main(int argc, char **argv) {
 #ifdef EXTSTORE
     display("extstore header", sizeof(item_hdr));
 #endif
-    display("Libevent thread",
-            sizeof(LIBEVENT_THREAD) - sizeof(struct thread_stats));
+    display("Libevent thread", sizeof(LIBEVENT_THREAD) - sizeof(struct thread_stats));
     display("Connection", sizeof(conn));
     display("Response object", sizeof(mc_resp));
     display("Response bundle", sizeof(mc_resp_bundle));

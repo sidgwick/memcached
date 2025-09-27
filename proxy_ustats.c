@@ -4,7 +4,8 @@
 
 // mcp.add_stat(index, name)
 // creates a custom lua stats counter
-int mcplib_add_stat(lua_State *L) {
+int mcplib_add_stat(lua_State *L)
+{
     int idx = luaL_checkinteger(L, -2);
     const char *name = luaL_checkstring(L, -1);
     proxy_ctx_t *ctx = PROXY_GET_CTX(L);
@@ -73,7 +74,8 @@ int mcplib_add_stat(lua_State *L) {
     return 0;
 }
 
-int mcplib_stat(lua_State *L) {
+int mcplib_stat(lua_State *L)
+{
     LIBEVENT_THREAD *t = PROXY_GET_THR(L);
     if (t == NULL) {
         proxy_lua_error(L, "stat must be called from router handlers");

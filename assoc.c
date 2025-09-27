@@ -12,18 +12,18 @@
  */
 
 #include "memcached.h"
-#include <sys/stat.h>
-#include <sys/socket.h>
-#include <sys/resource.h>
-#include <signal.h>
+#include <assert.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
-#include <errno.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <assert.h>
 #include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
 
 static pthread_cond_t maintenance_cond = PTHREAD_COND_INITIALIZER;
 static pthread_mutex_t maintenance_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -31,17 +31,17 @@ static pthread_mutex_t maintenance_lock = PTHREAD_MUTEX_INITIALIZER;
 /* how many powers of 2's worth of buckets we use */
 unsigned int hashpower = HASHPOWER_DEFAULT;
 
-#define hashsize(n) ((uint64_t)1<<(n))
-#define hashmask(n) (hashsize(n)-1)
+#define hashsize(n) ((uint64_t)1 << (n))
+#define hashmask(n) (hashsize(n) - 1)
 
 /* Main hash table. This is where we look except during expansion. */
-static item** primary_hashtable = 0;
+static item **primary_hashtable = 0;
 
 /*
  * Previous hash table. During expansion, we look here for keys that haven't
  * been moved over to the primary yet.
  */
-static item** old_hashtable = 0;
+static item **old_hashtable = 0;
 
 /* Flag: Are we in the middle of expanding now? */
 static bool expanding = false;
@@ -52,12 +52,13 @@ static bool expanding = false;
  */
 static uint64_t expand_bucket = 0;
 
-void assoc_init(const int hashtable_init) {
+void assoc_init(const int hashtable_init)
+{
     if (hashtable_init) {
         hashpower = hashtable_init;
     }
     primary_hashtable = calloc(hashsize(hashpower), sizeof(void *));
-    if (! primary_hashtable) {
+    if (!primary_hashtable) {
         fprintf(stderr, "Failed to init hashtable.\n");
         exit(EXIT_FAILURE);
     }
@@ -67,13 +68,12 @@ void assoc_init(const int hashtable_init) {
     STATS_UNLOCK();
 }
 
-item *assoc_find(const char *key, const size_t nkey, const uint32_t hv) {
+item *assoc_find(const char *key, const size_t nkey, const uint32_t hv)
+{
     item *it;
     uint64_t oldbucket;
 
-    if (expanding &&
-        (oldbucket = (hv & hashmask(hashpower - 1))) >= expand_bucket)
-    {
+    if (expanding && (oldbucket = (hv & hashmask(hashpower - 1))) >= expand_bucket) {
         it = old_hashtable[oldbucket];
     } else {
         it = primary_hashtable[hv & hashmask(hashpower)];
@@ -100,13 +100,12 @@ item *assoc_find(const char *key, const size_t nkey, const uint32_t hv) {
 /* returns the address of the item pointer before the key.  if *item == 0,
    the item wasn't found */
 
-static item** _hashitem_before (const char *key, const size_t nkey, const uint32_t hv) {
+static item **_hashitem_before(const char *key, const size_t nkey, const uint32_t hv)
+{
     item **pos;
     uint64_t oldbucket;
 
-    if (expanding &&
-        (oldbucket = (hv & hashmask(hashpower - 1))) >= expand_bucket)
-    {
+    if (expanding && (oldbucket = (hv & hashmask(hashpower - 1))) >= expand_bucket) {
         pos = &old_hashtable[oldbucket];
     } else {
         pos = &primary_hashtable[hv & hashmask(hashpower)];
@@ -119,7 +118,8 @@ static item** _hashitem_before (const char *key, const size_t nkey, const uint32
 }
 
 /* grows the hashtable to the next power of 2. */
-static void assoc_expand(void) {
+static void assoc_expand(void)
+{
     old_hashtable = primary_hashtable;
 
     primary_hashtable = calloc(hashsize(hashpower + 1), sizeof(void *));
@@ -140,7 +140,8 @@ static void assoc_expand(void) {
     }
 }
 
-void assoc_start_expand(uint64_t curr_items) {
+void assoc_start_expand(uint64_t curr_items)
+{
     if (pthread_mutex_trylock(&maintenance_lock) == 0) {
         if (curr_items > (hashsize(hashpower) * 3) / 2 && hashpower < HASHPOWER_MAX) {
             pthread_cond_signal(&maintenance_cond);
@@ -150,14 +151,13 @@ void assoc_start_expand(uint64_t curr_items) {
 }
 
 /* Note: this isn't an assoc_update.  The key must not already exist to call this */
-int assoc_insert(item *it, const uint32_t hv) {
+int assoc_insert(item *it, const uint32_t hv)
+{
     uint64_t oldbucket;
 
-//    assert(assoc_find(ITEM_key(it), it->nkey) == 0);  /* shouldn't have duplicately named things defined */
+    //    assert(assoc_find(ITEM_key(it), it->nkey) == 0);  /* shouldn't have duplicately named things defined */
 
-    if (expanding &&
-        (oldbucket = (hv & hashmask(hashpower - 1))) >= expand_bucket)
-    {
+    if (expanding && (oldbucket = (hv & hashmask(hashpower - 1))) >= expand_bucket) {
         it->h_next = old_hashtable[oldbucket];
         old_hashtable[oldbucket] = it;
     } else {
@@ -169,7 +169,8 @@ int assoc_insert(item *it, const uint32_t hv) {
     return 1;
 }
 
-void assoc_delete(const char *key, const size_t nkey, const uint32_t hv) {
+void assoc_delete(const char *key, const size_t nkey, const uint32_t hv)
+{
     item **before = _hashitem_before(key, nkey, hv);
 
     if (*before) {
@@ -179,7 +180,7 @@ void assoc_delete(const char *key, const size_t nkey, const uint32_t hv) {
          */
         MEMCACHED_ASSOC_DELETE(key, nkey);
         nxt = (*before)->h_next;
-        (*before)->h_next = 0;   /* probably pointless, but whatever. */
+        (*before)->h_next = 0; /* probably pointless, but whatever. */
         *before = nxt;
         return;
     }
@@ -188,13 +189,13 @@ void assoc_delete(const char *key, const size_t nkey, const uint32_t hv) {
     assert(*before != 0);
 }
 
-
 static volatile int do_run_maintenance_thread = 1;
 
 #define DEFAULT_HASH_BULK_MOVE 1
 int hash_bulk_move = DEFAULT_HASH_BULK_MOVE;
 
-static void *assoc_maintenance_thread(void *arg) {
+static void *assoc_maintenance_thread(void *arg)
+{
 
     mutex_lock(&maintenance_lock);
     while (do_run_maintenance_thread) {
@@ -211,29 +212,29 @@ static void *assoc_maintenance_thread(void *arg) {
              *  also the lowest M bits of hv, and N is greater than M.
              *  So we can process expanding with only one item_lock. cool! */
             if ((item_lock = item_trylock(expand_bucket))) {
-                    for (it = old_hashtable[expand_bucket]; NULL != it; it = next) {
-                        next = it->h_next;
-                        bucket = hash(ITEM_key(it), it->nkey) & hashmask(hashpower);
-                        it->h_next = primary_hashtable[bucket];
-                        primary_hashtable[bucket] = it;
-                    }
+                for (it = old_hashtable[expand_bucket]; NULL != it; it = next) {
+                    next = it->h_next;
+                    bucket = hash(ITEM_key(it), it->nkey) & hashmask(hashpower);
+                    it->h_next = primary_hashtable[bucket];
+                    primary_hashtable[bucket] = it;
+                }
 
-                    old_hashtable[expand_bucket] = NULL;
+                old_hashtable[expand_bucket] = NULL;
 
-                    expand_bucket++;
-                    if (expand_bucket == hashsize(hashpower - 1)) {
-                        expanding = false;
-                        free(old_hashtable);
-                        STATS_LOCK();
-                        stats_state.hash_bytes -= hashsize(hashpower - 1) * sizeof(void *);
-                        stats_state.hash_is_expanding = false;
-                        STATS_UNLOCK();
-                        if (settings.verbose > 1)
-                            fprintf(stderr, "Hash table expansion done\n");
-                    }
+                expand_bucket++;
+                if (expand_bucket == hashsize(hashpower - 1)) {
+                    expanding = false;
+                    free(old_hashtable);
+                    STATS_LOCK();
+                    stats_state.hash_bytes -= hashsize(hashpower - 1) * sizeof(void *);
+                    stats_state.hash_is_expanding = false;
+                    STATS_UNLOCK();
+                    if (settings.verbose > 1)
+                        fprintf(stderr, "Hash table expansion done\n");
+                }
 
             } else {
-                usleep(10*1000 - 1);
+                usleep(10 * 1000 - 1);
             }
 
             if (item_lock) {
@@ -265,7 +266,8 @@ static void *assoc_maintenance_thread(void *arg) {
 
 static pthread_t maintenance_tid;
 
-int start_assoc_maintenance_thread(void) {
+int start_assoc_maintenance_thread(void)
+{
     int ret;
     char *env = getenv("MEMCACHED_HASH_BULK_MOVE");
     if (env != NULL) {
@@ -275,8 +277,7 @@ int start_assoc_maintenance_thread(void) {
         }
     }
 
-    if ((ret = pthread_create(&maintenance_tid, NULL,
-                              assoc_maintenance_thread, NULL)) != 0) {
+    if ((ret = pthread_create(&maintenance_tid, NULL, assoc_maintenance_thread, NULL)) != 0) {
         fprintf(stderr, "Can't create thread: %s\n", strerror(ret));
         return -1;
     }
@@ -284,7 +285,8 @@ int start_assoc_maintenance_thread(void) {
     return 0;
 }
 
-void stop_assoc_maintenance_thread(void) {
+void stop_assoc_maintenance_thread(void)
+{
     mutex_lock(&maintenance_lock);
     do_run_maintenance_thread = 0;
     pthread_cond_signal(&maintenance_cond);
@@ -301,7 +303,8 @@ struct assoc_iterator {
     bool bucket_locked;
 };
 
-void *assoc_get_iterator(void) {
+void *assoc_get_iterator(void)
+{
     struct assoc_iterator *iter = calloc(1, sizeof(struct assoc_iterator));
     if (iter == NULL) {
         return NULL;
@@ -315,8 +318,9 @@ void *assoc_get_iterator(void) {
     }
 }
 
-bool assoc_iterate(void *iterp, item **it) {
-    struct assoc_iterator *iter = (struct assoc_iterator *) iterp;
+bool assoc_iterate(void *iterp, item **it)
+{
+    struct assoc_iterator *iter = (struct assoc_iterator *)iterp;
     *it = NULL;
     // - if locked bucket and next, update next and return
     if (iter->bucket_locked) {
@@ -359,8 +363,9 @@ bool assoc_iterate(void *iterp, item **it) {
     return true;
 }
 
-void assoc_iterate_final(void *iterp) {
-    struct assoc_iterator *iter = (struct assoc_iterator *) iterp;
+void assoc_iterate_final(void *iterp)
+{
+    struct assoc_iterator *iter = (struct assoc_iterator *)iterp;
     if (iter->bucket_locked) {
         item_unlock(iter->bucket);
     }

@@ -1,10 +1,10 @@
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
 #include <string.h>
-#include <signal.h>
 #include <sys/wait.h>
 #include <sysexits.h>
+#include <unistd.h>
 
 #include <assert.h>
 
@@ -34,13 +34,11 @@ static int wait_for_process(pid_t pid)
     sigaction(SIGPIPE, &sig_handler, NULL);
 
     /* Loop forever waiting for the process to quit */
-    for (i = 0; ;i++) {
+    for (i = 0;; i++) {
         pid_t p = waitpid(pid, &status, 0);
         if (p == pid) {
             /* child exited.  Let's get out of here */
-            rv = WIFEXITED(status) ?
-                WEXITSTATUS(status) :
-                (0x80 | WTERMSIG(status));
+            rv = WIFEXITED(status) ? WEXITSTATUS(status) : (0x80 | WTERMSIG(status));
             break;
         } else {
             int sig = 0;
@@ -59,7 +57,7 @@ static int wait_for_process(pid_t pid)
                 /* On the first iteration, pass the signal through */
                 sig = caught_sig > 0 ? caught_sig : SIGTERM;
                 if (caught_sig == SIGALRM) {
-                   fprintf(stderr, "Timeout.. killing the process\n");
+                    fprintf(stderr, "Timeout.. killing the process\n");
                 }
                 break;
             case 1:
@@ -101,7 +99,8 @@ static int spawn_and_wait(char **argv)
     return rv;
 }
 
-static void usage(void) {
+static void usage(void)
+{
     fprintf(stderr, "./timedrun <naptime in sec> args...\n");
     exit(-1);
 }
@@ -117,5 +116,5 @@ int main(int argc, char **argv)
 
     alarm(naptime);
 
-    return spawn_and_wait(argv+2);
+    return spawn_and_wait(argv + 2);
 }

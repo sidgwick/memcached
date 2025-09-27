@@ -4,11 +4,11 @@
  * NOTE: The binary protocol is deprecated as of 1.6.0.
  */
 
-#include "memcached.h"
 #include "proto_bin.h"
+#include "memcached.h"
 #include "storage.h"
-#include <string.h>
 #include <stdlib.h>
+#include <string.h>
 
 /** binprot handlers **/
 static void process_bin_flush(conn *c, char *extbuf);
@@ -25,11 +25,12 @@ static void process_bin_complete_sasl_auth(conn *c);
 
 static void write_bin_miss_response(conn *c, char *key, size_t nkey);
 
-void complete_nread_binary(conn *c) {
+void complete_nread_binary(conn *c)
+{
     assert(c != NULL);
     assert(c->cmd >= 0);
 
-    switch(c->substate) {
+    switch (c->substate) {
     case bin_read_set_value:
         complete_update_bin(c);
         break;
@@ -46,14 +47,15 @@ void complete_nread_binary(conn *c) {
     }
 }
 
-int try_read_command_binary(conn *c) {
+int try_read_command_binary(conn *c)
+{
     /* Do we have the complete packet header? */
     if (c->rbytes < sizeof(c->binary_header)) {
         /* need more data! */
         return 0;
     } else {
         memcpy(&c->binary_header, c->rcurr, sizeof(c->binary_header));
-        protocol_binary_request_header* req;
+        protocol_binary_request_header *req;
         req = &c->binary_header;
 
         if (settings.verbose > 1) {
@@ -76,8 +78,7 @@ int try_read_command_binary(conn *c) {
 
         if (c->binary_header.request.magic != PROTOCOL_BINARY_REQ) {
             if (settings.verbose) {
-                fprintf(stderr, "Invalid magic:  %x\n",
-                        c->binary_header.request.magic);
+                fprintf(stderr, "Invalid magic:  %x\n", c->binary_header.request.magic);
             }
             conn_set_state(c, conn_closing);
             return -1;
@@ -110,9 +111,9 @@ int try_read_command_binary(conn *c) {
 
         // +4 need to be here because extbuf is used for protocol_binary_request_incr
         // and its member message is alligned to 48 bytes intead of 44
-        char extbuf[sizeof(c->binary_header) + BIN_MAX_EXTLEN+4];
+        char extbuf[sizeof(c->binary_header) + BIN_MAX_EXTLEN + 4];
         memcpy(extbuf + sizeof(c->binary_header), c->rcurr + sizeof(c->binary_header),
-                extlen > BIN_MAX_EXTLEN ? BIN_MAX_EXTLEN : extlen);
+               extlen > BIN_MAX_EXTLEN ? BIN_MAX_EXTLEN : extlen);
         c->rbytes -= sizeof(c->binary_header) + extlen + keylen;
         c->rcurr += sizeof(c->binary_header) + extlen + keylen;
 
@@ -125,12 +126,15 @@ int try_read_command_binary(conn *c) {
 /**
  * get a pointer to the key in this request
  */
-static char* binary_get_key(conn *c) {
+static char *binary_get_key(conn *c)
+{
     return c->rcurr - (c->binary_header.request.keylen);
 }
 
-static void add_bin_header(conn *c, uint16_t err, uint8_t hdr_len, uint16_t key_len, uint32_t body_len) {
-    protocol_binary_response_header* header;
+static void add_bin_header(conn *c, uint16_t err, uint8_t hdr_len, uint16_t key_len,
+                           uint32_t body_len)
+{
+    protocol_binary_response_header *header;
     mc_resp *resp = c->resp;
 
     assert(c);
@@ -167,14 +171,13 @@ static void add_bin_header(conn *c, uint16_t err, uint8_t hdr_len, uint16_t key_
     resp_add_iov(resp, resp->wbuf, resp->wbytes);
 }
 
-
 /**
  * Writes a binary error response. If errstr is supplied, it is used as the
  * error text; otherwise a generic description of the error status code is
  * included.
  */
-void write_bin_error(conn *c, protocol_binary_response_status err,
-                            const char *errstr, int swallow) {
+void write_bin_error(conn *c, protocol_binary_response_status err, const char *errstr, int swallow)
+{
     size_t len;
 
     if (!errstr) {
@@ -231,7 +234,8 @@ void write_bin_error(conn *c, protocol_binary_response_status err,
 }
 
 /* Just write an error message and disconnect the client */
-static void handle_binary_protocol_error(conn *c) {
+static void handle_binary_protocol_error(conn *c)
+{
     write_bin_error(c, PROTOCOL_BINARY_RESPONSE_EINVAL, NULL, 0);
     if (settings.verbose) {
         fprintf(stderr, "Protocol error (opcode %02x), close connection %d\n",
@@ -241,9 +245,9 @@ static void handle_binary_protocol_error(conn *c) {
 }
 
 /* Form and send a response to a command over the binary protocol */
-static void write_bin_response(conn *c, void *d, int hlen, int keylen, int dlen) {
-    if (!c->noreply || c->cmd == PROTOCOL_BINARY_CMD_GET ||
-        c->cmd == PROTOCOL_BINARY_CMD_GETK) {
+static void write_bin_response(conn *c, void *d, int hlen, int keylen, int dlen)
+{
+    if (!c->noreply || c->cmd == PROTOCOL_BINARY_CMD_GET || c->cmd == PROTOCOL_BINARY_CMD_GETK) {
         add_bin_header(c, 0, hlen, keylen, dlen);
         mc_resp *resp = c->resp;
         if (dlen > 0) {
@@ -254,7 +258,8 @@ static void write_bin_response(conn *c, void *d, int hlen, int keylen, int dlen)
     conn_set_state(c, conn_new_cmd);
 }
 
-static void complete_incr_bin(conn *c, char *extbuf) {
+static void complete_incr_bin(conn *c, char *extbuf)
+{
     item *it;
     char *key;
     size_t nkey;
@@ -263,8 +268,8 @@ static void complete_incr_bin(conn *c, char *extbuf) {
     uint64_t cas = 0;
 
     assert(c != NULL);
-    protocol_binary_response_incr* rsp = (protocol_binary_response_incr*)c->resp->wbuf;
-    protocol_binary_request_incr* req = (void *)extbuf;
+    protocol_binary_response_incr *rsp = (protocol_binary_response_incr *)c->resp->wbuf;
+    protocol_binary_request_incr *req = (void *)extbuf;
 
     //assert(c->wsize >= sizeof(*rsp));
 
@@ -282,25 +287,21 @@ static void complete_incr_bin(conn *c, char *extbuf) {
         for (i = 0; i < nkey; i++) {
             fprintf(stderr, "%c", key[i]);
         }
-        fprintf(stderr, " %lld, %llu, %d\n",
-                (long long)req->message.body.delta,
-                (long long)req->message.body.initial,
-                req->message.body.expiration);
+        fprintf(stderr, " %lld, %llu, %d\n", (long long)req->message.body.delta,
+                (long long)req->message.body.initial, req->message.body.expiration);
     }
 
     if (c->binary_header.request.cas != 0) {
         cas = c->binary_header.request.cas;
     }
-    switch(add_delta(c->thread, key, nkey, c->cmd == PROTOCOL_BINARY_CMD_INCREMENT,
-                     req->message.body.delta, tmpbuf,
-                     &cas)) {
+    switch (add_delta(c->thread, key, nkey, c->cmd == PROTOCOL_BINARY_CMD_INCREMENT,
+                      req->message.body.delta, tmpbuf, &cas)) {
     case OK:
         rsp->message.body.value = htonll(strtoull(tmpbuf, NULL, 10));
         if (cas) {
             c->cas = cas;
         }
-        write_bin_response(c, &rsp->message.body, 0, 0,
-                           sizeof(rsp->message.body.value));
+        write_bin_response(c, &rsp->message.body, 0, 0, sizeof(rsp->message.body.value));
         break;
     case NON_NUMERIC:
         write_bin_error(c, PROTOCOL_BINARY_RESPONSE_DELTA_BADVAL, NULL, 0);
@@ -314,10 +315,9 @@ static void complete_incr_bin(conn *c, char *extbuf) {
             rsp->message.body.value = htonll(req->message.body.initial);
 
             snprintf(tmpbuf, INCR_MAX_STORAGE_LEN, "%llu",
-                (unsigned long long)req->message.body.initial);
+                     (unsigned long long)req->message.body.initial);
             int res = strlen(tmpbuf);
-            it = item_alloc(key, nkey, 0, realtime(req->message.body.expiration),
-                            res + 2);
+            it = item_alloc(key, nkey, 0, realtime(req->message.body.expiration), res + 2);
 
             if (it != NULL) {
                 uint64_t cas = 0;
@@ -325,17 +325,17 @@ static void complete_incr_bin(conn *c, char *extbuf) {
                 memcpy(ITEM_data(it) + res, "\r\n", 2);
                 c->thread->cur_sfd = c->sfd; // for store_item logging.
 
-                if (store_item(it, NREAD_ADD, c->thread, NULL, &cas, (settings.use_cas) ? get_cas_id() : 0, CAS_NO_STALE)) {
+                if (store_item(it, NREAD_ADD, c->thread, NULL, &cas,
+                               (settings.use_cas) ? get_cas_id() : 0, CAS_NO_STALE)) {
                     c->cas = cas;
-                    write_bin_response(c, &rsp->message.body, 0, 0, sizeof(rsp->message.body.value));
+                    write_bin_response(c, &rsp->message.body, 0, 0,
+                                       sizeof(rsp->message.body.value));
                 } else {
-                    write_bin_error(c, PROTOCOL_BINARY_RESPONSE_NOT_STORED,
-                                    NULL, 0);
+                    write_bin_error(c, PROTOCOL_BINARY_RESPONSE_NOT_STORED, NULL, 0);
                 }
-                item_remove(it);         /* release our reference */
+                item_remove(it); /* release our reference */
             } else {
-                out_of_memory(c,
-                        "SERVER_ERROR Out of memory allocating new item");
+                out_of_memory(c, "SERVER_ERROR Out of memory allocating new item");
             }
         } else {
             pthread_mutex_lock(&c->thread->stats.mutex);
@@ -355,7 +355,8 @@ static void complete_incr_bin(conn *c, char *extbuf) {
     }
 }
 
-static void complete_update_bin(conn *c) {
+static void complete_update_bin(conn *c)
+{
     protocol_binary_response_status eno = PROTOCOL_BINARY_RESPONSE_EINVAL;
     enum store_item_type ret = NOT_STORED;
     assert(c != NULL);
@@ -372,7 +373,7 @@ static void complete_update_bin(conn *c) {
         *(ITEM_data(it) + it->nbytes - 1) = '\n';
     } else {
         assert(c->ritem);
-        item_chunk *ch = (item_chunk *) c->ritem;
+        item_chunk *ch = (item_chunk *)c->ritem;
         if (ch->size == ch->used)
             ch = ch->next;
         assert(ch->size - ch->used >= 2);
@@ -383,30 +384,31 @@ static void complete_update_bin(conn *c) {
 
     uint64_t cas = 0;
     c->thread->cur_sfd = c->sfd; // for store_item logging.
-    ret = store_item(it, c->cmd, c->thread, NULL, &cas, (settings.use_cas) ? get_cas_id() : 0, CAS_NO_STALE);
+    ret = store_item(it, c->cmd, c->thread, NULL, &cas, (settings.use_cas) ? get_cas_id() : 0,
+                     CAS_NO_STALE);
     c->cas = cas;
 
 #ifdef ENABLE_DTRACE
     switch (c->cmd) {
     case NREAD_ADD:
-        MEMCACHED_COMMAND_ADD(c->sfd, ITEM_key(it), it->nkey,
-                              (ret == STORED) ? it->nbytes : -1, cas);
+        MEMCACHED_COMMAND_ADD(c->sfd, ITEM_key(it), it->nkey, (ret == STORED) ? it->nbytes : -1,
+                              cas);
         break;
     case NREAD_REPLACE:
-        MEMCACHED_COMMAND_REPLACE(c->sfd, ITEM_key(it), it->nkey,
-                                  (ret == STORED) ? it->nbytes : -1, cas);
+        MEMCACHED_COMMAND_REPLACE(c->sfd, ITEM_key(it), it->nkey, (ret == STORED) ? it->nbytes : -1,
+                                  cas);
         break;
     case NREAD_APPEND:
-        MEMCACHED_COMMAND_APPEND(c->sfd, ITEM_key(it), it->nkey,
-                                 (ret == STORED) ? it->nbytes : -1, cas);
+        MEMCACHED_COMMAND_APPEND(c->sfd, ITEM_key(it), it->nkey, (ret == STORED) ? it->nbytes : -1,
+                                 cas);
         break;
     case NREAD_PREPEND:
-        MEMCACHED_COMMAND_PREPEND(c->sfd, ITEM_key(it), it->nkey,
-                                 (ret == STORED) ? it->nbytes : -1, cas);
+        MEMCACHED_COMMAND_PREPEND(c->sfd, ITEM_key(it), it->nkey, (ret == STORED) ? it->nbytes : -1,
+                                  cas);
         break;
     case NREAD_SET:
-        MEMCACHED_COMMAND_SET(c->sfd, ITEM_key(it), it->nkey,
-                              (ret == STORED) ? it->nbytes : -1, cas);
+        MEMCACHED_COMMAND_SET(c->sfd, ITEM_key(it), it->nkey, (ret == STORED) ? it->nbytes : -1,
+                              cas);
         break;
     }
 #endif
@@ -427,7 +429,7 @@ static void complete_update_bin(conn *c) {
     case NO_MEMORY:
         if (c->cmd == NREAD_ADD) {
             eno = PROTOCOL_BINARY_RESPONSE_KEY_EEXISTS;
-        } else if(c->cmd == NREAD_REPLACE) {
+        } else if (c->cmd == NREAD_REPLACE) {
             eno = PROTOCOL_BINARY_RESPONSE_KEY_ENOENT;
         } else {
             eno = PROTOCOL_BINARY_RESPONSE_NOT_STORED;
@@ -435,41 +437,41 @@ static void complete_update_bin(conn *c) {
         write_bin_error(c, eno, NULL, 0);
     }
 
-    item_remove(c->item);       /* release the c->item reference */
+    item_remove(c->item); /* release the c->item reference */
     c->item = 0;
 }
 
-static void write_bin_miss_response(conn *c, char *key, size_t nkey) {
+static void write_bin_miss_response(conn *c, char *key, size_t nkey)
+{
     if (nkey) {
-        add_bin_header(c, PROTOCOL_BINARY_RESPONSE_KEY_ENOENT,
-                0, nkey, nkey);
+        add_bin_header(c, PROTOCOL_BINARY_RESPONSE_KEY_ENOENT, 0, nkey, nkey);
         char *ofs = c->resp->wbuf + sizeof(protocol_binary_response_header);
         memcpy(ofs, key, nkey);
         resp_add_iov(c->resp, ofs, nkey);
         conn_set_state(c, conn_new_cmd);
     } else {
-        write_bin_error(c, PROTOCOL_BINARY_RESPONSE_KEY_ENOENT,
-                        NULL, 0);
+        write_bin_error(c, PROTOCOL_BINARY_RESPONSE_KEY_ENOENT, NULL, 0);
     }
 }
 
-static void process_bin_get_or_touch(conn *c, char *extbuf) {
+static void process_bin_get_or_touch(conn *c, char *extbuf)
+{
     item *it;
 
-    protocol_binary_response_get* rsp = (protocol_binary_response_get*)c->resp->wbuf;
-    char* key = binary_get_key(c);
+    protocol_binary_response_get *rsp = (protocol_binary_response_get *)c->resp->wbuf;
+    char *key = binary_get_key(c);
     size_t nkey = c->binary_header.request.keylen;
-    int should_touch = (c->cmd == PROTOCOL_BINARY_CMD_TOUCH ||
-                        c->cmd == PROTOCOL_BINARY_CMD_GAT ||
+    int should_touch = (c->cmd == PROTOCOL_BINARY_CMD_TOUCH || c->cmd == PROTOCOL_BINARY_CMD_GAT ||
                         c->cmd == PROTOCOL_BINARY_CMD_GATK);
-    int should_return_key = (c->cmd == PROTOCOL_BINARY_CMD_GETK ||
-                             c->cmd == PROTOCOL_BINARY_CMD_GATK);
+    int should_return_key =
+        (c->cmd == PROTOCOL_BINARY_CMD_GETK || c->cmd == PROTOCOL_BINARY_CMD_GATK);
     int should_return_value = (c->cmd != PROTOCOL_BINARY_CMD_TOUCH);
     bool failed = false;
 
     if (settings.verbose > 1) {
         fprintf(stderr, "<%d %s ", c->sfd, should_touch ? "TOUCH" : "GET");
-        if (fwrite(key, 1, nkey, stderr)) {}
+        if (fwrite(key, 1, nkey, stderr)) {
+        }
         fputc('\n', stderr);
     }
 
@@ -498,11 +500,9 @@ static void process_bin_get_or_touch(conn *c, char *extbuf) {
         pthread_mutex_unlock(&c->thread->stats.mutex);
 
         if (should_touch) {
-            MEMCACHED_COMMAND_TOUCH(c->sfd, ITEM_key(it), it->nkey,
-                                    it->nbytes, ITEM_get_cas(it));
+            MEMCACHED_COMMAND_TOUCH(c->sfd, ITEM_key(it), it->nkey, it->nbytes, ITEM_get_cas(it));
         } else {
-            MEMCACHED_COMMAND_GET(c->sfd, ITEM_key(it), it->nkey,
-                                  it->nbytes, ITEM_get_cas(it));
+            MEMCACHED_COMMAND_GET(c->sfd, ITEM_key(it), it->nkey, it->nbytes, ITEM_get_cas(it));
         }
 
         if (c->cmd == PROTOCOL_BINARY_CMD_TOUCH) {
@@ -603,7 +603,8 @@ static void process_bin_get_or_touch(conn *c, char *extbuf) {
     }
 }
 
-static void process_bin_stat(conn *c) {
+static void process_bin_stat(conn *c)
+{
     char *subcommand = binary_get_key(c);
     size_t nkey = c->binary_header.request.keylen;
 
@@ -671,7 +672,8 @@ static void process_bin_stat(conn *c) {
     }
 }
 
-static void init_sasl_conn(conn *c) {
+static void init_sasl_conn(conn *c)
+{
     assert(c);
     /* should something else be returned? */
     if (!settings.sasl)
@@ -680,11 +682,9 @@ static void init_sasl_conn(conn *c) {
     c->authenticated = false;
 
     if (!c->sasl_conn) {
-        int result=sasl_server_new("memcached",
-                                   NULL,
-                                   my_sasl_hostname[0] ? my_sasl_hostname : NULL,
-                                   NULL, NULL,
-                                   NULL, 0, &c->sasl_conn);
+        int result =
+            sasl_server_new("memcached", NULL, my_sasl_hostname[0] ? my_sasl_hostname : NULL, NULL,
+                            NULL, NULL, 0, &c->sasl_conn);
         if (result != SASL_OK) {
             if (settings.verbose) {
                 fprintf(stderr, "Failed to initialize SASL conn.\n");
@@ -694,24 +694,22 @@ static void init_sasl_conn(conn *c) {
     }
 }
 
-static void bin_list_sasl_mechs(conn *c) {
+static void bin_list_sasl_mechs(conn *c)
+{
     // Guard against a disabled SASL.
     if (!settings.sasl) {
         write_bin_error(c, PROTOCOL_BINARY_RESPONSE_UNKNOWN_COMMAND, NULL,
-                        c->binary_header.request.bodylen
-                        - c->binary_header.request.keylen);
+                        c->binary_header.request.bodylen - c->binary_header.request.keylen);
         return;
     }
 
     init_sasl_conn(c);
     const char *result_string = NULL;
     unsigned int string_length = 0;
-    int result=sasl_listmech(c->sasl_conn, NULL,
-                             "",   /* What to prepend the string with */
-                             " ",  /* What to separate mechanisms with */
-                             "",   /* What to append to the string */
-                             &result_string, &string_length,
-                             NULL);
+    int result = sasl_listmech(c->sasl_conn, NULL, "", /* What to prepend the string with */
+                               " ",                    /* What to separate mechanisms with */
+                               "",                     /* What to append to the string */
+                               &result_string, &string_length, NULL);
     if (result != SASL_OK) {
         /* Perhaps there's a better error for this... */
         if (settings.verbose) {
@@ -720,15 +718,15 @@ static void bin_list_sasl_mechs(conn *c) {
         write_bin_error(c, PROTOCOL_BINARY_RESPONSE_AUTH_ERROR, NULL, 0);
         return;
     }
-    write_bin_response(c, (char*)result_string, 0, 0, string_length);
+    write_bin_response(c, (char *)result_string, 0, 0, string_length);
 }
 
-static void process_bin_sasl_auth(conn *c) {
+static void process_bin_sasl_auth(conn *c)
+{
     // Guard for handling disabled SASL on the server.
     if (!settings.sasl) {
         write_bin_error(c, PROTOCOL_BINARY_RESPONSE_UNKNOWN_COMMAND, NULL,
-                        c->binary_header.request.bodylen
-                        - c->binary_header.request.keylen);
+                        c->binary_header.request.bodylen - c->binary_header.request.keylen);
         return;
     }
 
@@ -746,7 +744,7 @@ static void process_bin_sasl_auth(conn *c) {
     char *key = binary_get_key(c);
     assert(key);
 
-    item *it = item_alloc(key, nkey, 0, 0, vlen+2);
+    item *it = item_alloc(key, nkey, 0, 0, vlen + 2);
 
     /* Can't use a chunked item for SASL authentication. */
     if (it == 0 || (it->it_flags & ITEM_CHUNKED)) {
@@ -765,7 +763,8 @@ static void process_bin_sasl_auth(conn *c) {
     c->substate = bin_reading_sasl_auth_data;
 }
 
-static void process_bin_complete_sasl_auth(conn *c) {
+static void process_bin_complete_sasl_auth(conn *c)
+{
     assert(settings.sasl);
     const char *out = NULL;
     unsigned int outlen = 0;
@@ -776,55 +775,52 @@ static void process_bin_complete_sasl_auth(conn *c) {
     uint16_t nkey = c->binary_header.request.keylen;
     int vlen = c->binary_header.request.bodylen - nkey;
 
-    if (nkey > ((item*) c->item)->nkey) {
+    if (nkey > ((item *)c->item)->nkey) {
         write_bin_error(c, PROTOCOL_BINARY_RESPONSE_EINVAL, NULL, vlen);
         conn_set_state(c, conn_swallow);
         return;
     }
 
-    char mech[nkey+1];
-    memcpy(mech, ITEM_key((item*)c->item), nkey);
+    char mech[nkey + 1];
+    memcpy(mech, ITEM_key((item *)c->item), nkey);
     mech[nkey] = 0x00;
 
     if (settings.verbose)
         fprintf(stderr, "mech:  ``%s'' with %d bytes of data\n", mech, vlen);
 
-    const char *challenge = vlen == 0 ? NULL : ITEM_data((item*) c->item);
+    const char *challenge = vlen == 0 ? NULL : ITEM_data((item *)c->item);
 
-    if (vlen > ((item*) c->item)->nbytes) {
+    if (vlen > ((item *)c->item)->nbytes) {
         write_bin_error(c, PROTOCOL_BINARY_RESPONSE_EINVAL, NULL, vlen);
         conn_set_state(c, conn_swallow);
         return;
     }
 
-    int result=-1;
+    int result = -1;
 
     switch (c->cmd) {
     case PROTOCOL_BINARY_CMD_SASL_AUTH:
-        result = sasl_server_start(c->sasl_conn, mech,
-                                   challenge, vlen,
-                                   &out, &outlen);
+        result = sasl_server_start(c->sasl_conn, mech, challenge, vlen, &out, &outlen);
         c->sasl_started = (result == SASL_OK || result == SASL_CONTINUE);
         break;
     case PROTOCOL_BINARY_CMD_SASL_STEP:
         if (!c->sasl_started) {
             if (settings.verbose) {
-                fprintf(stderr, "%d: SASL_STEP called but sasl_server_start "
-                        "not called for this connection!\n", c->sfd);
+                fprintf(stderr,
+                        "%d: SASL_STEP called but sasl_server_start "
+                        "not called for this connection!\n",
+                        c->sfd);
             }
             break;
         }
-        result = sasl_server_step(c->sasl_conn,
-                                  challenge, vlen,
-                                  &out, &outlen);
+        result = sasl_server_step(c->sasl_conn, challenge, vlen, &out, &outlen);
         break;
     default:
         assert(false); /* CMD should be one of the above */
         /* This code is pretty much impossible, but makes the compiler
            happier */
         if (settings.verbose) {
-            fprintf(stderr, "Unhandled command %d with challenge %s\n",
-                    c->cmd, challenge);
+            fprintf(stderr, "Unhandled command %d with challenge %s\n", c->cmd, challenge);
         }
         break;
     }
@@ -833,7 +829,7 @@ static void process_bin_complete_sasl_auth(conn *c) {
         fprintf(stderr, "sasl result code:  %d\n", result);
     }
 
-    switch(result) {
+    switch (result) {
     case SASL_OK:
         c->authenticated = true;
         write_bin_response(c, "Authenticated", 0, 0, strlen("Authenticated"));
@@ -860,7 +856,8 @@ static void process_bin_complete_sasl_auth(conn *c) {
     }
 }
 
-static bool authenticated(conn *c) {
+static bool authenticated(conn *c)
+{
     assert(settings.sasl);
     bool rv = false;
 
@@ -876,14 +873,14 @@ static bool authenticated(conn *c) {
     }
 
     if (settings.verbose > 1) {
-        fprintf(stderr, "authenticated() in cmd 0x%02x is %s\n",
-                c->cmd, rv ? "true" : "false");
+        fprintf(stderr, "authenticated() in cmd 0x%02x is %s\n", c->cmd, rv ? "true" : "false");
     }
 
     return rv;
 }
 
-static void dispatch_bin_command(conn *c, char *extbuf) {
+static void dispatch_bin_command(conn *c, char *extbuf)
+{
     int protocol_error = 0;
 
     uint8_t extlen = c->binary_header.request.extlen;
@@ -960,129 +957,129 @@ static void dispatch_bin_command(conn *c, char *extbuf) {
     }
 
     switch (c->cmd) {
-        case PROTOCOL_BINARY_CMD_VERSION:
-            if (extlen == 0 && keylen == 0 && bodylen == 0) {
-                write_bin_response(c, VERSION, 0, 0, strlen(VERSION));
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_FLUSH:
-            if (keylen == 0 && bodylen == extlen && (extlen == 0 || extlen == 4)) {
-                process_bin_flush(c, extbuf);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_NOOP:
-            if (extlen == 0 && keylen == 0 && bodylen == 0) {
-                write_bin_response(c, NULL, 0, 0, 0);
-                // NOOP forces pipeline flush.
-                conn_set_state(c, conn_mwrite);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_SET: /* FALLTHROUGH */
-        case PROTOCOL_BINARY_CMD_ADD: /* FALLTHROUGH */
-        case PROTOCOL_BINARY_CMD_REPLACE:
-            if (extlen == 8 && keylen != 0 && bodylen >= (keylen + 8)) {
-                process_bin_update(c, extbuf);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_GETQ:  /* FALLTHROUGH */
-        case PROTOCOL_BINARY_CMD_GET:   /* FALLTHROUGH */
-        case PROTOCOL_BINARY_CMD_GETKQ: /* FALLTHROUGH */
-        case PROTOCOL_BINARY_CMD_GETK:
-            if (extlen == 0 && bodylen == keylen && keylen > 0) {
-                process_bin_get_or_touch(c, extbuf);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_DELETE:
-            if (keylen > 0 && extlen == 0 && bodylen == keylen) {
-                process_bin_delete(c);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_INCREMENT:
-        case PROTOCOL_BINARY_CMD_DECREMENT:
-            if (keylen > 0 && extlen == 20 && bodylen == (keylen + extlen)) {
-                complete_incr_bin(c, extbuf);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_APPEND:
-        case PROTOCOL_BINARY_CMD_PREPEND:
-            if (keylen > 0 && extlen == 0) {
-                process_bin_append_prepend(c);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_STAT:
-            if (extlen == 0) {
-                process_bin_stat(c);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_QUIT:
-            if (keylen == 0 && extlen == 0 && bodylen == 0) {
-                write_bin_response(c, NULL, 0, 0, 0);
-                conn_set_state(c, conn_mwrite);
-                c->close_after_write = true;
-                c->close_reason = NORMAL_CLOSE;
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_SASL_LIST_MECHS:
-            if (extlen == 0 && keylen == 0 && bodylen == 0) {
-                bin_list_sasl_mechs(c);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_SASL_AUTH:
-        case PROTOCOL_BINARY_CMD_SASL_STEP:
-            if (extlen == 0 && keylen != 0) {
-                process_bin_sasl_auth(c);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        case PROTOCOL_BINARY_CMD_TOUCH:
-        case PROTOCOL_BINARY_CMD_GAT:
-        case PROTOCOL_BINARY_CMD_GATQ:
-        case PROTOCOL_BINARY_CMD_GATK:
-        case PROTOCOL_BINARY_CMD_GATKQ:
-            if (extlen == 4 && keylen != 0) {
-                process_bin_get_or_touch(c, extbuf);
-            } else {
-                protocol_error = 1;
-            }
-            break;
-        default:
-            write_bin_error(c, PROTOCOL_BINARY_RESPONSE_UNKNOWN_COMMAND, NULL,
-                            bodylen);
+    case PROTOCOL_BINARY_CMD_VERSION:
+        if (extlen == 0 && keylen == 0 && bodylen == 0) {
+            write_bin_response(c, VERSION, 0, 0, strlen(VERSION));
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_FLUSH:
+        if (keylen == 0 && bodylen == extlen && (extlen == 0 || extlen == 4)) {
+            process_bin_flush(c, extbuf);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_NOOP:
+        if (extlen == 0 && keylen == 0 && bodylen == 0) {
+            write_bin_response(c, NULL, 0, 0, 0);
+            // NOOP forces pipeline flush.
+            conn_set_state(c, conn_mwrite);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_SET: /* FALLTHROUGH */
+    case PROTOCOL_BINARY_CMD_ADD: /* FALLTHROUGH */
+    case PROTOCOL_BINARY_CMD_REPLACE:
+        if (extlen == 8 && keylen != 0 && bodylen >= (keylen + 8)) {
+            process_bin_update(c, extbuf);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_GETQ:  /* FALLTHROUGH */
+    case PROTOCOL_BINARY_CMD_GET:   /* FALLTHROUGH */
+    case PROTOCOL_BINARY_CMD_GETKQ: /* FALLTHROUGH */
+    case PROTOCOL_BINARY_CMD_GETK:
+        if (extlen == 0 && bodylen == keylen && keylen > 0) {
+            process_bin_get_or_touch(c, extbuf);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_DELETE:
+        if (keylen > 0 && extlen == 0 && bodylen == keylen) {
+            process_bin_delete(c);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_INCREMENT:
+    case PROTOCOL_BINARY_CMD_DECREMENT:
+        if (keylen > 0 && extlen == 20 && bodylen == (keylen + extlen)) {
+            complete_incr_bin(c, extbuf);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_APPEND:
+    case PROTOCOL_BINARY_CMD_PREPEND:
+        if (keylen > 0 && extlen == 0) {
+            process_bin_append_prepend(c);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_STAT:
+        if (extlen == 0) {
+            process_bin_stat(c);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_QUIT:
+        if (keylen == 0 && extlen == 0 && bodylen == 0) {
+            write_bin_response(c, NULL, 0, 0, 0);
+            conn_set_state(c, conn_mwrite);
+            c->close_after_write = true;
+            c->close_reason = NORMAL_CLOSE;
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_SASL_LIST_MECHS:
+        if (extlen == 0 && keylen == 0 && bodylen == 0) {
+            bin_list_sasl_mechs(c);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_SASL_AUTH:
+    case PROTOCOL_BINARY_CMD_SASL_STEP:
+        if (extlen == 0 && keylen != 0) {
+            process_bin_sasl_auth(c);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    case PROTOCOL_BINARY_CMD_TOUCH:
+    case PROTOCOL_BINARY_CMD_GAT:
+    case PROTOCOL_BINARY_CMD_GATQ:
+    case PROTOCOL_BINARY_CMD_GATK:
+    case PROTOCOL_BINARY_CMD_GATKQ:
+        if (extlen == 4 && keylen != 0) {
+            process_bin_get_or_touch(c, extbuf);
+        } else {
+            protocol_error = 1;
+        }
+        break;
+    default:
+        write_bin_error(c, PROTOCOL_BINARY_RESPONSE_UNKNOWN_COMMAND, NULL, bodylen);
     }
 
     if (protocol_error)
         handle_binary_protocol_error(c);
 }
 
-static void process_bin_update(conn *c, char *extbuf) {
+static void process_bin_update(conn *c, char *extbuf)
+{
     char *key;
     uint16_t nkey;
     int vlen;
     item *it;
-    protocol_binary_request_set* req = (void *)extbuf;
+    protocol_binary_request_set *req = (void *)extbuf;
 
     assert(c != NULL);
 
@@ -1116,12 +1113,12 @@ static void process_bin_update(conn *c, char *extbuf) {
         stats_prefix_record_set(key, nkey);
     }
 
-    it = item_alloc(key, nkey, req->message.body.flags,
-            realtime(req->message.body.expiration), vlen+2);
+    it = item_alloc(key, nkey, req->message.body.flags, realtime(req->message.body.expiration),
+                    vlen + 2);
 
     if (it == 0) {
         enum store_item_type status;
-        if (! item_size_ok(nkey, req->message.body.flags, vlen + 2)) {
+        if (!item_size_ok(nkey, req->message.body.flags, vlen + 2)) {
             write_bin_error(c, PROTOCOL_BINARY_RESPONSE_E2BIG, NULL, vlen);
             status = TOO_LARGE;
         } else {
@@ -1131,9 +1128,8 @@ static void process_bin_update(conn *c, char *extbuf) {
             status = NO_MEMORY;
         }
         /* FIXME: losing c->cmd since it's translated below. refactor? */
-        LOGGER_LOG(c->thread->l, LOG_MUTATIONS, LOGGER_ITEM_STORE,
-                NULL, status, 0, key, nkey, req->message.body.expiration,
-                ITEM_clsid(it), c->sfd);
+        LOGGER_LOG(c->thread->l, LOG_MUTATIONS, LOGGER_ITEM_STORE, NULL, status, 0, key, nkey,
+                   req->message.body.expiration, ITEM_clsid(it), c->sfd);
 
         /* Avoid stale data persisting in cache because we failed alloc.
          * Unacceptable for SET. Anywhere else too? */
@@ -1154,17 +1150,17 @@ static void process_bin_update(conn *c, char *extbuf) {
     ITEM_set_cas(it, c->binary_header.request.cas);
 
     switch (c->cmd) {
-        case PROTOCOL_BINARY_CMD_ADD:
-            c->cmd = NREAD_ADD;
-            break;
-        case PROTOCOL_BINARY_CMD_SET:
-            c->cmd = NREAD_SET;
-            break;
-        case PROTOCOL_BINARY_CMD_REPLACE:
-            c->cmd = NREAD_REPLACE;
-            break;
-        default:
-            assert(0);
+    case PROTOCOL_BINARY_CMD_ADD:
+        c->cmd = NREAD_ADD;
+        break;
+    case PROTOCOL_BINARY_CMD_SET:
+        c->cmd = NREAD_SET;
+        break;
+    case PROTOCOL_BINARY_CMD_REPLACE:
+        c->cmd = NREAD_REPLACE;
+        break;
+    default:
+        assert(0);
     }
 
     if (ITEM_get_cas(it) != 0) {
@@ -1186,7 +1182,8 @@ static void process_bin_update(conn *c, char *extbuf) {
     c->substate = bin_read_set_value;
 }
 
-static void process_bin_append_prepend(conn *c) {
+static void process_bin_append_prepend(conn *c)
+{
     char *key;
     uint16_t nkey;
     int vlen;
@@ -1206,10 +1203,10 @@ static void process_bin_append_prepend(conn *c) {
         stats_prefix_record_set(key, nkey);
     }
 
-    it = item_alloc(key, nkey, 0, 0, vlen+2);
+    it = item_alloc(key, nkey, 0, 0, vlen + 2);
 
     if (it == 0) {
-        if (! item_size_ok(nkey, 0, vlen + 2)) {
+        if (!item_size_ok(nkey, 0, vlen + 2)) {
             write_bin_error(c, PROTOCOL_BINARY_RESPONSE_E2BIG, NULL, vlen);
         } else {
             out_of_memory(c, "SERVER_ERROR Out of memory allocating item");
@@ -1224,14 +1221,14 @@ static void process_bin_append_prepend(conn *c) {
     ITEM_set_cas(it, c->binary_header.request.cas);
 
     switch (c->cmd) {
-        case PROTOCOL_BINARY_CMD_APPEND:
-            c->cmd = NREAD_APPEND;
-            break;
-        case PROTOCOL_BINARY_CMD_PREPEND:
-            c->cmd = NREAD_PREPEND;
-            break;
-        default:
-            assert(0);
+    case PROTOCOL_BINARY_CMD_APPEND:
+        c->cmd = NREAD_APPEND;
+        break;
+    case PROTOCOL_BINARY_CMD_PREPEND:
+        c->cmd = NREAD_PREPEND;
+        break;
+    default:
+        assert(0);
     }
 
     c->item = it;
@@ -1249,15 +1246,16 @@ static void process_bin_append_prepend(conn *c) {
     c->substate = bin_read_set_value;
 }
 
-static void process_bin_flush(conn *c, char *extbuf) {
+static void process_bin_flush(conn *c, char *extbuf)
+{
     time_t exptime = 0;
-    protocol_binary_request_flush* req = (void *)extbuf;
+    protocol_binary_request_flush *req = (void *)extbuf;
     rel_time_t new_oldest = 0;
 
     if (!settings.flush_enabled) {
-      // flush_all is not allowed but we log it on stats
-      write_bin_error(c, PROTOCOL_BINARY_RESPONSE_AUTH_ERROR, NULL, 0);
-      return;
+        // flush_all is not allowed but we log it on stats
+        write_bin_error(c, PROTOCOL_BINARY_RESPONSE_AUTH_ERROR, NULL, 0);
+        return;
     }
 
     if (c->binary_header.request.extlen == sizeof(req->message.body)) {
@@ -1279,12 +1277,13 @@ static void process_bin_flush(conn *c, char *extbuf) {
     write_bin_response(c, NULL, 0, 0, 0);
 }
 
-static void process_bin_delete(conn *c) {
+static void process_bin_delete(conn *c)
+{
     item *it;
     uint32_t hv;
 
     assert(c != NULL);
-    char* key = binary_get_key(c);
+    char *key = binary_get_key(c);
     size_t nkey = c->binary_header.request.keylen;
 
     if (settings.verbose > 1) {
@@ -1314,7 +1313,7 @@ static void process_bin_delete(conn *c) {
         } else {
             write_bin_error(c, PROTOCOL_BINARY_RESPONSE_KEY_EEXISTS, NULL, 0);
         }
-        do_item_remove(it);      /* release our reference */
+        do_item_remove(it); /* release our reference */
     } else {
         write_bin_error(c, PROTOCOL_BINARY_RESPONSE_KEY_ENOENT, NULL, 0);
         pthread_mutex_lock(&c->thread->stats.mutex);
@@ -1323,5 +1322,3 @@ static void process_bin_delete(conn *c) {
     }
     item_unlock(hv);
 }
-
-

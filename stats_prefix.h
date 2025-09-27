@@ -9,7 +9,6 @@
  * have the same prefix "user".
  */
 
-
 /* Initialize the stats prefix subsystem. Should be called once before other
  * functions are called. The global hash initialization should be done before
  * using this subsystem.

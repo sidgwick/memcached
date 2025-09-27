@@ -5,8 +5,8 @@
  */
 
 /* -*- Mode: C; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
-#include "memcached.h"
 #include "slab_automove_extstore.h"
+#include "memcached.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -38,7 +38,8 @@ typedef struct {
     slab_stats_automove sam_after[MAX_NUMBER_OF_SLAB_CLASSES];
 } slab_automove;
 
-void *slab_automove_extstore_init(struct settings *settings) {
+void *slab_automove_extstore_init(struct settings *settings)
+{
     uint32_t window_size = settings->slab_automove_window;
     double max_age_ratio = settings->slab_automove_ratio;
     slab_automove *a = calloc(1, sizeof(slab_automove));
@@ -65,14 +66,15 @@ void *slab_automove_extstore_init(struct settings *settings) {
     return (void *)a;
 }
 
-void slab_automove_extstore_free(void *arg) {
+void slab_automove_extstore_free(void *arg)
+{
     slab_automove *a = (slab_automove *)arg;
     free(a->window_data);
     free(a);
 }
 
-static void window_sum(struct window_data *wd, struct window_data *w,
-        uint32_t size) {
+static void window_sum(struct window_data *wd, struct window_data *w, uint32_t size)
+{
     for (int x = 0; x < size; x++) {
         struct window_data *d = &wd[x];
         w->age += d->age;
@@ -83,7 +85,8 @@ static void window_sum(struct window_data *wd, struct window_data *w,
     }
 }
 
-static int global_pool_check(slab_automove *a, unsigned int *count) {
+static int global_pool_check(slab_automove *a, unsigned int *count)
+{
     bool mem_limit_reached;
     unsigned int free = a->global_pool_watermark;
     *count = global_page_pool_size(&mem_limit_reached);
@@ -107,7 +110,8 @@ static int global_pool_check(slab_automove *a, unsigned int *count) {
  * The global page pool reserve acts as a secondary buffer for any slab class,
  * which helps absorb shifts in which class is active.
  */
-static void memcheck(slab_automove *a) {
+static void memcheck(slab_automove *a)
+{
     unsigned int total_pages = 0;
 
     // FIXME: is there a cached counter for total pages alloced?
@@ -124,12 +128,14 @@ static void memcheck(slab_automove *a) {
         a->global_pool_watermark = 2;
 }
 
-static struct window_data *get_window_data(slab_automove *a, int class) {
+static struct window_data *get_window_data(slab_automove *a, int class)
+{
     int w_offset = class * a->window_size;
     return &a->window_data[w_offset + (a->window_cur % a->window_size)];
 }
 
-void slab_automove_extstore_run(void *arg, int *src, int *dst) {
+void slab_automove_extstore_run(void *arg, int *src, int *dst)
+{
     slab_automove *a = (slab_automove *)arg;
     int n;
     struct window_data w_sum;
@@ -155,8 +161,7 @@ void slab_automove_extstore_run(void *arg, int *src, int *dst) {
 
     // iterate slabs
     for (n = POWER_SMALLEST; n < MAX_NUMBER_OF_SLAB_CLASSES; n++) {
-        bool small_slab = a->sam_before[n].chunk_size < a->item_size
-            ? true : false;
+        bool small_slab = a->sam_before[n].chunk_size < a->item_size ? true : false;
         struct window_data *wd = get_window_data(a, n);
         int w_offset = n * a->window_size;
         memset(wd, 0, sizeof(struct window_data));
@@ -218,8 +223,8 @@ void slab_automove_extstore_run(void *arg, int *src, int *dst) {
             // the first class with enough pages, else the one with the oldest
             // tail age.
             uint64_t age = a->iam_after[n].age;
-            if (a->sam_after[n].total_pages > MIN_PAGES_FOR_SOURCE
-                && (age > oldest_age || oldest == -1) ) {
+            if (a->sam_after[n].total_pages > MIN_PAGES_FOR_SOURCE &&
+                (age > oldest_age || oldest == -1)) {
                 oldest = n;
                 oldest_age = age;
             }
@@ -233,10 +238,8 @@ void slab_automove_extstore_run(void *arg, int *src, int *dst) {
     stats_state.extstore_memory_pressure = memory_pressure;
     STATS_UNLOCK();
 
-    memcpy(a->iam_before, a->iam_after,
-            sizeof(item_stats_automove) * MAX_NUMBER_OF_SLAB_CLASSES);
-    memcpy(a->sam_before, a->sam_after,
-            sizeof(slab_stats_automove) * MAX_NUMBER_OF_SLAB_CLASSES);
+    memcpy(a->iam_before, a->iam_after, sizeof(item_stats_automove) * MAX_NUMBER_OF_SLAB_CLASSES);
+    memcpy(a->sam_before, a->sam_after, sizeof(slab_stats_automove) * MAX_NUMBER_OF_SLAB_CLASSES);
     // only make decisions if window has filled once.
     if (a->window_cur < a->window_size) {
         return;

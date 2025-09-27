@@ -1,9 +1,9 @@
 /* -*- Mode: C; tab-width: 4; c-basic-offset: 4; indent-tabs-mode: nil -*- */
 #include "memcached.h"
+#include <sasl/saslplug.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sasl/saslplug.h>
 
 char my_sasl_hostname[1025];
 
@@ -11,28 +11,17 @@ char my_sasl_hostname[1025];
 /* The locations we may search for a SASL config file if the user didn't
  * specify one in the environment variable SASL_CONF_PATH
  */
-const char * const locations[] = {
-    "/etc/sasl/memcached.conf",
-    "/etc/sasl2/memcached.conf",
-    NULL
-};
+const char *const locations[] = {"/etc/sasl/memcached.conf", "/etc/sasl2/memcached.conf", NULL};
 
 /* If the element of locations is file, locations_dir_path stores the
  * directory path of these elements */
-const char *const locations_dir_path[] = {
-    "/etc/sasl",
-    "/etc/sasl2",
-    NULL
-};
+const char *const locations_dir_path[] = {"/etc/sasl", "/etc/sasl2", NULL};
 
 /* If the element of locations is directory, locations_file_path stores
  * the actual configure file which used by sasl, when GETCONFPATH is
  * enabled */
-const char *const locations_file_path[] = {
-    "/etc/sasl/memcached.conf/memcached.conf",
-    "/etc/sasl2/memcached.conf/memcached.conf",
-    NULL
-};
+const char *const locations_file_path[] = {"/etc/sasl/memcached.conf/memcached.conf",
+                                           "/etc/sasl2/memcached.conf/memcached.conf", NULL};
 #endif
 
 #ifndef HAVE_SASL_CALLBACK_FT
@@ -44,17 +33,12 @@ typedef int (*sasl_callback_ft)(void);
 
 static const char *memcached_sasl_pwdb;
 
-static int sasl_server_userdb_checkpass(sasl_conn_t *conn,
-                                        void *context,
-                                        const char *user,
-                                        const char *pass,
-                                        unsigned passlen,
-                                        struct propctx *propctx)
+static int sasl_server_userdb_checkpass(sasl_conn_t *conn, void *context, const char *user,
+                                        const char *pass, unsigned passlen, struct propctx *propctx)
 {
     size_t unmlen = strlen(user);
     if ((passlen + unmlen) > (MAX_ENTRY_LEN - 4)) {
-        fprintf(stderr,
-                "WARNING: Failed to authenticate <%s> due to too long password (%d)\n",
+        fprintf(stderr, "WARNING: Failed to authenticate <%s> due to too long password (%d)\n",
                 user, passlen);
         return SASL_NOAUTHZ;
     }
@@ -62,8 +46,7 @@ static int sasl_server_userdb_checkpass(sasl_conn_t *conn,
     FILE *pwfile = fopen(memcached_sasl_pwdb, "r");
     if (pwfile == NULL) {
         if (settings.verbose) {
-            vperror("WARNING: Failed to open sasl database <%s>",
-                    memcached_sasl_pwdb);
+            vperror("WARNING: Failed to open sasl database <%s>", memcached_sasl_pwdb);
         }
         return SASL_NOAUTHZ;
     }
@@ -76,9 +59,9 @@ static int sasl_server_userdb_checkpass(sasl_conn_t *conn,
             /* This is the correct user */
             ++unmlen;
             if (memcmp(pass, buffer + unmlen, passlen) == 0 &&
-                (buffer[unmlen + passlen] == ':' || /* Additional tokens */
-                 buffer[unmlen + passlen] == '\n' || /* end of line */
-                 buffer[unmlen + passlen] == '\r'|| /* dos format? */
+                (buffer[unmlen + passlen] == ':' ||   /* Additional tokens */
+                 buffer[unmlen + passlen] == '\n' ||  /* end of line */
+                 buffer[unmlen + passlen] == '\r' ||  /* dos format? */
                  buffer[unmlen + passlen] == '\0')) { /* line truncated */
                 ok = true;
             }
@@ -131,7 +114,6 @@ static int sasl_getconf(void *context, const char **path)
         } else {
             fprintf(stderr, "Failed to locate a config path\n");
         }
-
     }
 
     return (*path != NULL) ? SASL_OK : SASL_FAIL;
@@ -174,38 +156,37 @@ static int sasl_log(void *context, int level, const char *message)
 
 static sasl_callback_t sasl_callbacks[] = {
 #ifdef ENABLE_SASL_PWDB
-   { SASL_CB_SERVER_USERDB_CHECKPASS, (sasl_callback_ft)sasl_server_userdb_checkpass, NULL },
+    {SASL_CB_SERVER_USERDB_CHECKPASS, (sasl_callback_ft)sasl_server_userdb_checkpass, NULL},
 #endif
 
-   { SASL_CB_LOG, (sasl_callback_ft)sasl_log, NULL },
+    {SASL_CB_LOG, (sasl_callback_ft)sasl_log, NULL},
 
 #ifdef HAVE_SASL_CB_GETCONF
-   { SASL_CB_GETCONF, sasl_getconf, NULL },
+    {SASL_CB_GETCONF, sasl_getconf, NULL},
 #else
 #ifdef HAVE_SASL_CB_GETCONFPATH
-   { SASL_CB_GETCONFPATH, (sasl_callback_ft)sasl_getconf, NULL },
+    {SASL_CB_GETCONFPATH, (sasl_callback_ft)sasl_getconf, NULL},
 #endif
 #endif
 
-   { SASL_CB_LIST_END, NULL, NULL }
-};
+    {SASL_CB_LIST_END, NULL, NULL}};
 
-void init_sasl(void) {
+void init_sasl(void)
+{
 #ifdef ENABLE_SASL_PWDB
     memcached_sasl_pwdb = getenv("MEMCACHED_SASL_PWDB");
     if (memcached_sasl_pwdb == NULL) {
-       if (settings.verbose) {
-          fprintf(stderr,
-                  "INFO: MEMCACHED_SASL_PWDB not specified. "
-                  "Internal passwd database disabled\n");
-       }
-       sasl_callbacks[0].id = SASL_CB_LIST_END;
-       sasl_callbacks[0].proc = NULL;
+        if (settings.verbose) {
+            fprintf(stderr, "INFO: MEMCACHED_SASL_PWDB not specified. "
+                            "Internal passwd database disabled\n");
+        }
+        sasl_callbacks[0].id = SASL_CB_LIST_END;
+        sasl_callbacks[0].proc = NULL;
     }
 #endif
 
     memset(my_sasl_hostname, 0, sizeof(my_sasl_hostname));
-    if (gethostname(my_sasl_hostname, sizeof(my_sasl_hostname)-1) == -1) {
+    if (gethostname(my_sasl_hostname, sizeof(my_sasl_hostname) - 1) == -1) {
         if (settings.verbose) {
             fprintf(stderr, "Error discovering hostname for SASL\n");
         }

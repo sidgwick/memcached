@@ -2,18 +2,18 @@
 
 #include "restart.h"
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/mman.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <fcntl.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 
 typedef struct _restart_data_cb restart_data_cb;
 
 struct _restart_data_cb {
-    void *data; // user supplied opaque data.
+    void *data;                    // user supplied opaque data.
     struct _restart_data_cb *next; // callbacks are ordered stack
     restart_check_cb ccb;
     restart_save_cb scb;
@@ -30,7 +30,8 @@ static restart_data_cb *cb_stack = NULL;
 
 // Allows submodules and engines to have independent check and save metadata
 // routines for the restart code.
-void restart_register(const char *tag, restart_check_cb ccb, restart_save_cb scb, void *data) {
+void restart_register(const char *tag, restart_check_cb ccb, restart_save_cb scb, void *data)
+{
     restart_data_cb *cb = calloc(1, sizeof(restart_data_cb));
     if (cb == NULL) {
         fprintf(stderr, "[restart] failed to allocate callback register\n");
@@ -69,7 +70,8 @@ typedef struct {
 // - checksum entire file (up until final line)
 // - seek to start
 
-static int restart_check(const char *file) {
+static int restart_check(const char *file)
+{
     // metadata is kept in a separate file.
     size_t flen = strlen(file);
     const char *ext = ".meta";
@@ -80,7 +82,7 @@ static int restart_check(const char *file) {
         abort();
     }
     memcpy(metafile, file, flen);
-    memcpy(metafile+flen, ext, strlen(ext));
+    memcpy(metafile + flen, ext, strlen(ext));
 
     FILE *f = fopen(metafile, "r");
     if (f == NULL) {
@@ -138,11 +140,12 @@ static int restart_check(const char *file) {
 // The control inversion here (callback calling in which might change the next
 // callback) allows the callbacks to set up proper loops or sequences for
 // reading data back, avoiding an event model.
-enum restart_get_kv_ret restart_get_kv(void *ctx, char **key, char **val) {
+enum restart_get_kv_ret restart_get_kv(void *ctx, char **key, char **val)
+{
     char *line = NULL;
     size_t len = 0;
     restart_data_cb *cb = NULL;
-    restart_cb_ctx *c = (restart_cb_ctx *) ctx;
+    restart_cb_ctx *c = (restart_cb_ctx *)ctx;
     // free previous line.
     // we could just pass it into getline, but it can randomly realloc so we'd
     // have to re-assign it into the structure anyway.
@@ -165,19 +168,20 @@ enum restart_get_kv_ret restart_get_kv(void *ctx, char **key, char **val) {
             cb = cb_stack;
             while (cb != NULL) {
                 // NOTE: len is allocated size, not line len. need to chomp \n
-                if (strcmp(cb->tag, line+1) == 0) {
+                if (strcmp(cb->tag, line + 1) == 0) {
                     break;
                 }
                 cb = cb->next;
             }
             if (cb == NULL) {
-                fprintf(stderr, "[restart] internal handler for metadata tag not found: %s:\n", line+1);
+                fprintf(stderr, "[restart] internal handler for metadata tag not found: %s:\n",
+                        line + 1);
                 free(line);
                 return RESTART_NOTAG;
             }
             c->cb = cb;
         } else if (line[0] == 'K') {
-            char *p = line+1; // start just ahead of the token.
+            char *p = line + 1; // start just ahead of the token.
             // tokenize the string and return the pointers?
             if (key != NULL) {
                 *key = p;
@@ -216,7 +220,8 @@ enum restart_get_kv_ret restart_get_kv(void *ctx, char **key, char **val) {
 // - rolling checksum along with the writes.
 // - write final line + checksum + byte count or w/e.
 
-static int restart_save(const char *file) {
+static int restart_save(const char *file)
+{
     // metadata is kept in a separate file.
     // FIXME: function.
     size_t flen = strlen(file);
@@ -228,7 +233,7 @@ static int restart_save(const char *file) {
         return -1;
     }
     memcpy(metafile, file, flen);
-    memcpy(metafile+flen, ext, extlen);
+    memcpy(metafile + flen, ext, extlen);
 
     // restrictive permissions for the metadata file.
     // TODO: also for the mmap file eh? :P
@@ -267,20 +272,22 @@ static int restart_save(const char *file) {
 // Could offer an interface that uriencodes values for the caller, however
 // nothing currently would use it, so add when necessary.
 #define SET_VAL_MAX 4096
-void restart_set_kv(void *ctx, const char *key, const char *fmt, ...) {
+void restart_set_kv(void *ctx, const char *key, const char *fmt, ...)
+{
     va_list ap;
-    restart_cb_ctx *c = (restart_cb_ctx *) ctx;
+    restart_cb_ctx *c = (restart_cb_ctx *)ctx;
     char valbuf[SET_VAL_MAX];
 
     va_start(ap, fmt);
-    int vlen = vsnprintf(valbuf, SET_VAL_MAX-1, fmt, ap);
+    int vlen = vsnprintf(valbuf, SET_VAL_MAX - 1, fmt, ap);
     va_end(ap);
     // This is heavy handed. We need to protect against corrupt data as much
     // as possible. The buffer is large and these values are currently small,
     // it will take a significant mistake to land here.
     if (vlen >= SET_VAL_MAX) {
-        fprintf(stderr, "[restart] fatal error while saving metadata state, value too long for: %s %s",
-                key, valbuf);
+        fprintf(stderr,
+                "[restart] fatal error while saving metadata state, value too long for: %s %s", key,
+                valbuf);
         abort();
     }
 
@@ -288,7 +295,8 @@ void restart_set_kv(void *ctx, const char *key, const char *fmt, ...) {
     // TODO: update crc32c
 }
 
-static long _find_pagesize(void) {
+static long _find_pagesize(void)
+{
 #if defined(HAVE_SYSCONF) && defined(_SC_PAGESIZE)
     return sysconf(_SC_PAGESIZE);
 #else
@@ -297,12 +305,13 @@ static long _find_pagesize(void) {
 #endif
 }
 
-bool restart_mmap_open(const size_t limit, const char *file, void **mem_base) {
+bool restart_mmap_open(const size_t limit, const char *file, void **mem_base)
+{
     bool reuse_mmap = true;
 
     long pagesize = _find_pagesize();
     memory_file = strdup(file);
-    mmap_fd = open(file, O_RDWR|O_CREAT, S_IRWXU);
+    mmap_fd = open(file, O_RDWR | O_CREAT, S_IRWXU);
     if (mmap_fd == -1) {
         perror("failed to open file for mmap");
         abort();
@@ -315,10 +324,11 @@ bool restart_mmap_open(const size_t limit, const char *file, void **mem_base) {
     if (limit % pagesize) {
         // This is a sanity check; shouldn't ever be possible since we
         // increase memory by whole megabytes.
-        fprintf(stderr, "[restart] memory limit not divisible evenly by pagesize (please report bug)\n");
+        fprintf(stderr,
+                "[restart] memory limit not divisible evenly by pagesize (please report bug)\n");
         abort();
     }
-    mmap_base = mmap(NULL, limit, PROT_READ|PROT_WRITE, MAP_SHARED, mmap_fd, 0);
+    mmap_base = mmap(NULL, limit, PROT_READ | PROT_WRITE, MAP_SHARED, mmap_fd, 0);
     if (mmap_base == MAP_FAILED) {
         perror("failed to mmap, aborting");
         abort();
@@ -334,7 +344,8 @@ bool restart_mmap_open(const size_t limit, const char *file, void **mem_base) {
 }
 
 /* Gracefully stop/close the shared memory segment */
-void restart_mmap_close(void) {
+void restart_mmap_close(void)
+{
     msync(mmap_base, slabmem_limit, MS_SYNC);
 
     if (restart_save(memory_file) != 0) {
@@ -353,7 +364,8 @@ void restart_mmap_close(void) {
 // given memory base, quickly walk memory and do pointer fixup.
 // do this once on startup to avoid having to do pointer fixup on every
 // reference from hash table or LRU.
-unsigned int restart_fixup(void *orig_addr) {
+unsigned int restart_fixup(void *orig_addr)
+{
     struct timeval tv;
     uint64_t checked = 0;
     const unsigned int page_size = settings.slab_page_size;
@@ -361,7 +373,8 @@ unsigned int restart_fixup(void *orig_addr) {
 
     gettimeofday(&tv, NULL);
     if (settings.verbose > 0) {
-        fprintf(stderr, "[restart] original memory base: [%p] new base: [%p]\n", orig_addr, mmap_base);
+        fprintf(stderr, "[restart] original memory base: [%p] new base: [%p]\n", orig_addr,
+                mmap_base);
         fprintf(stderr, "[restart] recovery start [%d.%d]\n", (int)tv.tv_sec, (int)tv.tv_usec);
     }
 
@@ -370,8 +383,7 @@ unsigned int restart_fixup(void *orig_addr) {
         //fprintf(stderr, "checked: %lu\n", checked);
         item *it = (item *)((char *)mmap_base + checked);
 
-        int size = slabs_fixup((char *)mmap_base + checked,
-                checked % settings.slab_page_size);
+        int size = slabs_fixup((char *)mmap_base + checked, checked % settings.slab_page_size);
         //fprintf(stderr, "id: %d, size: %d remain: %u\n", it->slabs_clsid, size, page_remain);
         // slabber gobbled an entire page, skip and move on.
         if (size == -1) {
@@ -397,10 +409,10 @@ unsigned int restart_fixup(void *orig_addr) {
             do_item_link_fixup(it);
         }
 
-        if (it->it_flags & (ITEM_CHUNKED|ITEM_CHUNK)) {
+        if (it->it_flags & (ITEM_CHUNKED | ITEM_CHUNK)) {
             item_chunk *ch;
             if (it->it_flags & ITEM_CHUNKED) {
-                ch = (item_chunk *) ITEM_schunk(it);
+                ch = (item_chunk *)ITEM_schunk(it);
                 // Sigh. Chunked items are a hack; the clsid is the clsid of
                 // the full object (always the largest slab class) rather than
                 // the actual chunk.
@@ -409,7 +421,7 @@ unsigned int restart_fixup(void *orig_addr) {
                 //fprintf(stderr, "fixing chunked item header [%d]\n", size);
             } else {
                 //fprintf(stderr, "fixing item chunk [%d]\n", size);
-                ch = (item_chunk *) it;
+                ch = (item_chunk *)it;
             }
             if (ch->next) {
                 ch->next = (item_chunk *)((mc_ptr_t)ch->next - (mc_ptr_t)orig_addr);
