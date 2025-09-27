@@ -21,7 +21,8 @@
  *   SSL_connect()) for defense against bugs in our code or OpenSSL.
  */
 
-int mcp_tls_init(proxy_ctx_t *ctx) {
+int mcp_tls_init(proxy_ctx_t *ctx)
+{
     if (ctx->tls_ctx) {
         return MCP_TLS_OK;
     }
@@ -41,7 +42,8 @@ int mcp_tls_init(proxy_ctx_t *ctx) {
     return 0;
 }
 
-int mcp_tls_backend_init(proxy_ctx_t *ctx, struct mcp_backendconn_s *be) {
+int mcp_tls_backend_init(proxy_ctx_t *ctx, struct mcp_backendconn_s *be)
+{
     if (!be->be_parent->tunables.use_tls) {
         return MCP_TLS_OK;
     }
@@ -58,7 +60,8 @@ int mcp_tls_backend_init(proxy_ctx_t *ctx, struct mcp_backendconn_s *be) {
     return MCP_TLS_OK;
 }
 
-int mcp_tls_shutdown(struct mcp_backendconn_s *be) {
+int mcp_tls_shutdown(struct mcp_backendconn_s *be)
+{
     if (!be->ssl) {
         return MCP_TLS_OK;
     }
@@ -72,7 +75,8 @@ int mcp_tls_shutdown(struct mcp_backendconn_s *be) {
     return MCP_TLS_OK;
 }
 
-int mcp_tls_cleanup(struct mcp_backendconn_s *be) {
+int mcp_tls_cleanup(struct mcp_backendconn_s *be)
+{
     if (!be->ssl) {
         return MCP_TLS_OK;
     }
@@ -84,7 +88,8 @@ int mcp_tls_cleanup(struct mcp_backendconn_s *be) {
 
 // Contrary to the name of this function, the underlying tcp socket must
 // already be connected.
-int mcp_tls_connect(struct mcp_backendconn_s *be) {
+int mcp_tls_connect(struct mcp_backendconn_s *be)
+{
     // TODO: check return code. can fail if BIO fails to alloc.
     SSL_set_fd(be->ssl, mcmc_fd(be->client));
 
@@ -114,8 +119,7 @@ int mcp_tls_connect(struct mcp_backendconn_s *be) {
         ret = MCP_TLS_ERR;
     } else if (n < 0) {
         // Not successful. Check for temporary error.
-        if (err == SSL_ERROR_WANT_READ ||
-            err == SSL_ERROR_WANT_WRITE) {
+        if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) {
             ret = MCP_TLS_OK;
         } else {
             ret = MCP_TLS_ERR;
@@ -126,7 +130,8 @@ int mcp_tls_connect(struct mcp_backendconn_s *be) {
     return ret;
 }
 
-int mcp_tls_handshake(struct mcp_backendconn_s *be) {
+int mcp_tls_handshake(struct mcp_backendconn_s *be)
+{
     if (SSL_is_init_finished(be->ssl)) {
         return MCP_TLS_OK;
     }
@@ -142,8 +147,7 @@ int mcp_tls_handshake(struct mcp_backendconn_s *be) {
     // TODO: realistically we'll only ever get WANT_READ here, since OpenSSL
     // is handling the fd and it will have written a small number of bytes.
     // leaving this note just in case.
-    if (err == SSL_ERROR_WANT_READ ||
-        err == SSL_ERROR_WANT_WRITE) {
+    if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) {
         // So far as I can tell there would be an error on the queue here.
         ERR_clear_error();
         return MCP_TLS_NEEDIO;
@@ -155,7 +159,8 @@ int mcp_tls_handshake(struct mcp_backendconn_s *be) {
     }
 }
 
-int mcp_tls_send_validate(struct mcp_backendconn_s *be) {
+int mcp_tls_send_validate(struct mcp_backendconn_s *be)
+{
     const char *str = "version\r\n";
     const size_t len = strlen(str);
 
@@ -172,13 +177,13 @@ int mcp_tls_send_validate(struct mcp_backendconn_s *be) {
     return MCP_TLS_OK;
 }
 
-int mcp_tls_read(struct mcp_backendconn_s *be) {
+int mcp_tls_read(struct mcp_backendconn_s *be)
+{
     int n = SSL_read(be->ssl, be->rbuf + be->rbufused, READ_BUFFER_SIZE - be->rbufused);
 
     if (n < 0) {
         int err = SSL_get_error(be->ssl, n);
-        if (err == SSL_ERROR_WANT_WRITE ||
-            err == SSL_ERROR_WANT_READ) {
+        if (err == SSL_ERROR_WANT_WRITE || err == SSL_ERROR_WANT_READ) {
             ERR_clear_error();
             return MCP_TLS_NEEDIO;
         } else {
@@ -200,7 +205,8 @@ int mcp_tls_read(struct mcp_backendconn_s *be) {
 // We cache the temporary write buffer on the be's event thread.
 // This is actually required when retrying ops (WANT_WRITE/etc) unless
 // MOVING_BUFFERS flag is set in OpenSSL.
-int mcp_tls_writev(struct mcp_backendconn_s *be, int iovcnt) {
+int mcp_tls_writev(struct mcp_backendconn_s *be, int iovcnt)
+{
     proxy_event_thread_t *et = be->event_thread;
     // TODO: move this to event thread init to remove branch and move error
     // handling to startup time.
@@ -234,8 +240,7 @@ int mcp_tls_writev(struct mcp_backendconn_s *be, int iovcnt) {
     int n = SSL_write(be->ssl, et->tls_wbuf, b - et->tls_wbuf);
     if (n < 0) {
         int err = SSL_get_error(be->ssl, n);
-        if (err == SSL_ERROR_WANT_WRITE ||
-            err == SSL_ERROR_WANT_READ) {
+        if (err == SSL_ERROR_WANT_WRITE || err == SSL_ERROR_WANT_READ) {
             ERR_clear_error();
             return MCP_TLS_NEEDIO;
         }
@@ -248,7 +253,8 @@ int mcp_tls_writev(struct mcp_backendconn_s *be, int iovcnt) {
 
 #else // PROXY_TLS
 
-int mcp_tls_writev(struct mcp_backendconn_s *be, int iovcnt) {
+int mcp_tls_writev(struct mcp_backendconn_s *be, int iovcnt)
+{
     (void)be;
     (void)iovcnt;
     return 0;

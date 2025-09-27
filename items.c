@@ -31,7 +31,7 @@ typedef struct {
     uint64_t tailrepairs;
     uint64_t expired_unfetched; /* items reclaimed but never touched */
     uint64_t evicted_unfetched; /* items evicted but never touched */
-    uint64_t evicted_active; /* items evicted that should have been shuffled */
+    uint64_t evicted_active;    /* items evicted that should have been shuffled */
     uint64_t crawler_reclaimed;
     uint64_t crawler_items_checked;
     uint64_t lrutail_reflocked;
@@ -60,7 +60,8 @@ static volatile int do_run_lru_maintainer_thread = 0;
 static pthread_mutex_t lru_maintainer_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t cas_id_lock = PTHREAD_MUTEX_INITIALIZER;
 
-void item_stats_reset(void) {
+void item_stats_reset(void)
+{
     int i;
     for (i = 0; i < LARGEST_ID; i++) {
         pthread_mutex_lock(&lru_locks[i]);
@@ -70,8 +71,9 @@ void item_stats_reset(void) {
 }
 
 /* called with class lru lock held */
-void do_item_stats_add_crawl(const int i, const uint64_t reclaimed,
-        const uint64_t unfetched, const uint64_t checked) {
+void do_item_stats_add_crawl(const int i, const uint64_t reclaimed, const uint64_t unfetched,
+                             const uint64_t checked)
+{
     itemstats[i].crawler_reclaimed += reclaimed;
     itemstats[i].expired_unfetched += unfetched;
     itemstats[i].crawler_items_checked += checked;
@@ -101,20 +103,23 @@ static uint64_t lru_total_bumps_dropped(void);
 
 /* Get the next CAS id for a new item. */
 /* TODO: refactor some atomics for this. */
-uint64_t get_cas_id(void) {
+uint64_t get_cas_id(void)
+{
     pthread_mutex_lock(&cas_id_lock);
     uint64_t next_id = ++cas_id;
     pthread_mutex_unlock(&cas_id_lock);
     return next_id;
 }
 
-void set_cas_id(uint64_t new_cas) {
+void set_cas_id(uint64_t new_cas)
+{
     pthread_mutex_lock(&cas_id_lock);
     cas_id = new_cas;
     pthread_mutex_unlock(&cas_id_lock);
 }
 
-int item_is_flushed(item *it) {
+int item_is_flushed(item *it)
+{
     rel_time_t oldest_live = settings.oldest_live;
     if (it->time <= oldest_live && oldest_live <= current_time)
         return 1;
@@ -123,19 +128,18 @@ int item_is_flushed(item *it) {
 }
 
 /* must be locked before call */
-unsigned int do_get_lru_size(uint32_t id) {
+unsigned int do_get_lru_size(uint32_t id)
+{
     return sizes[id];
 }
 
 /* Enable this for reference-count debugging. */
 #if 0
-# define DEBUG_REFCNT(it,op) \
-                fprintf(stderr, "item %x refcnt(%c) %d %c%c%c\n", \
-                        it, op, it->refcount, \
-                        (it->it_flags & ITEM_LINKED) ? 'L' : ' ', \
-                        (it->it_flags & ITEM_SLABBED) ? 'S' : ' ')
+#define DEBUG_REFCNT(it, op)                                                                       \
+    fprintf(stderr, "item %x refcnt(%c) %d %c%c%c\n", it, op, it->refcount,                        \
+            (it->it_flags & ITEM_LINKED) ? 'L' : ' ', (it->it_flags & ITEM_SLABBED) ? 'S' : ' ')
 #else
-# define DEBUG_REFCNT(it,op) while(0)
+#define DEBUG_REFCNT(it, op) while (0)
 #endif
 
 /**
@@ -150,7 +154,8 @@ unsigned int do_get_lru_size(uint32_t id) {
  * Returns the total size of the header.
  */
 static size_t item_make_header(const uint8_t nkey, const client_flags_t flags, const int nbytes,
-                     char *suffix, uint8_t *nsuffix) {
+                               char *suffix, uint8_t *nsuffix)
+{
     if (flags == 0) {
         *nsuffix = 0;
     } else {
@@ -159,7 +164,8 @@ static size_t item_make_header(const uint8_t nkey, const client_flags_t flags, c
     return sizeof(item) + nkey + *nsuffix + nbytes;
 }
 
-item *do_item_alloc_pull(const size_t ntotal, const unsigned int id) {
+item *do_item_alloc_pull(const size_t ntotal, const unsigned int id)
+{
     item *it = NULL;
     int i;
     /* If no memory is available, attempt a direct LRU juggle/eviction */
@@ -205,14 +211,15 @@ item *do_item_alloc_pull(const size_t ntotal, const unsigned int id) {
  * flag, it counts as busy and skips.
  * I think it might still not be safe to do linking outside of the slab lock
  */
-item_chunk *do_item_alloc_chunk(item_chunk *ch, const size_t bytes_remain) {
+item_chunk *do_item_alloc_chunk(item_chunk *ch, const size_t bytes_remain)
+{
     // TODO: Should be a cleaner way of finding real size with slabber calls
     size_t size = bytes_remain + sizeof(item_chunk);
     if (size > settings.slab_chunk_size_max)
         size = settings.slab_chunk_size_max;
     unsigned int id = slabs_clsid(size);
 
-    item_chunk *nch = (item_chunk *) do_item_alloc_pull(size, id);
+    item_chunk *nch = (item_chunk *)do_item_alloc_pull(size, id);
     if (nch == NULL) {
         // The final chunk in a large item will attempt to be a more
         // appropriately sized chunk to minimize memory overhead. However, if
@@ -224,7 +231,7 @@ item_chunk *do_item_alloc_chunk(item_chunk *ch, const size_t bytes_remain) {
         } else {
             size = settings.slab_chunk_size_max;
             id = slabs_clsid(size);
-            nch = (item_chunk *) do_item_alloc_pull(size, id);
+            nch = (item_chunk *)do_item_alloc_pull(size, id);
 
             if (nch == NULL)
                 return NULL;
@@ -247,7 +254,8 @@ item_chunk *do_item_alloc_chunk(item_chunk *ch, const size_t bytes_remain) {
 }
 
 item *do_item_alloc(const char *key, const size_t nkey, const client_flags_t flags,
-                    const rel_time_t exptime, const int nbytes) {
+                    const rel_time_t exptime, const int nbytes)
+{
     uint8_t nsuffix;
     item *it = NULL;
     char suffix[40];
@@ -309,8 +317,7 @@ item *do_item_alloc(const char *key, const size_t nkey, const client_flags_t fla
     /* Items are initially loaded into the HOT_LRU. This is '0' but I want at
      * least a note here. Compiler (hopefully?) optimizes this out.
      */
-    if (settings.temp_lru &&
-            exptime - current_time <= settings.temporary_ttl) {
+    if (settings.temp_lru && exptime - current_time <= settings.temporary_ttl) {
         id |= TEMP_LRU;
     } else if (settings.lru_segmented) {
         id |= HOT_LRU;
@@ -333,7 +340,7 @@ item *do_item_alloc(const char *key, const size_t nkey, const client_flags_t fla
 
     /* Initialize internal chunk. */
     if (it->it_flags & ITEM_CHUNKED) {
-        item_chunk *chunk = (item_chunk *) ITEM_schunk(it);
+        item_chunk *chunk = (item_chunk *)ITEM_schunk(it);
 
         chunk->next = 0;
         chunk->prev = 0;
@@ -347,7 +354,8 @@ item *do_item_alloc(const char *key, const size_t nkey, const client_flags_t fla
     return it;
 }
 
-void item_free(item *it) {
+void item_free(item *it)
+{
     unsigned int clsid;
     assert((it->it_flags & ITEM_LINKED) == 0);
     assert(it != heads[it->slabs_clsid]);
@@ -364,14 +372,14 @@ void item_free(item *it) {
  * Returns true if an item will fit in the cache (its size does not exceed
  * the maximum for a cache entry.)
  */
-bool item_size_ok(const size_t nkey, const client_flags_t flags, const int nbytes) {
+bool item_size_ok(const size_t nkey, const client_flags_t flags, const int nbytes)
+{
     char prefix[40];
     uint8_t nsuffix;
     if (nbytes < 2)
         return false;
 
-    size_t ntotal = item_make_header(nkey + 1, flags, nbytes,
-                                     prefix, &nsuffix);
+    size_t ntotal = item_make_header(nkey + 1, flags, nbytes, prefix, &nsuffix);
     if (settings.use_cas) {
         ntotal += sizeof(uint64_t);
     }
@@ -380,7 +388,8 @@ bool item_size_ok(const size_t nkey, const client_flags_t flags, const int nbyte
 }
 
 /* fixing stats/references during warm start */
-void do_item_link_fixup(item *it) {
+void do_item_link_fixup(item *it)
+{
     item **head, **tail;
     int ntotal = ITEM_ntotal(it);
     uint32_t hv = hash(ITEM_key(it), it->nkey);
@@ -388,8 +397,10 @@ void do_item_link_fixup(item *it) {
 
     head = &heads[it->slabs_clsid];
     tail = &tails[it->slabs_clsid];
-    if (it->prev == 0 && *head == 0) *head = it;
-    if (it->next == 0 && *tail == 0) *tail = it;
+    if (it->prev == 0 && *head == 0)
+        *head = it;
+    if (it->next == 0 && *tail == 0)
+        *tail = it;
     sizes[it->slabs_clsid]++;
     sizes_bytes[it->slabs_clsid] += ntotal;
 
@@ -404,7 +415,8 @@ void do_item_link_fixup(item *it) {
     return;
 }
 
-static void do_item_link_q(item *it) { /* item is the new head */
+static void do_item_link_q(item *it)
+{ /* item is the new head */
     item **head, **tail;
     assert((it->it_flags & ITEM_SLABBED) == 0);
 
@@ -414,9 +426,11 @@ static void do_item_link_q(item *it) { /* item is the new head */
     assert((*head && *tail) || (*head == 0 && *tail == 0));
     it->prev = 0;
     it->next = *head;
-    if (it->next) it->next->prev = it;
+    if (it->next)
+        it->next->prev = it;
     *head = it;
-    if (*tail == 0) *tail = it;
+    if (*tail == 0)
+        *tail = it;
     sizes[it->slabs_clsid]++;
 #ifdef EXTSTORE
     if (it->it_flags & ITEM_HDR) {
@@ -431,20 +445,23 @@ static void do_item_link_q(item *it) { /* item is the new head */
     return;
 }
 
-static void item_link_q(item *it) {
+static void item_link_q(item *it)
+{
     pthread_mutex_lock(&lru_locks[it->slabs_clsid]);
     do_item_link_q(it);
     pthread_mutex_unlock(&lru_locks[it->slabs_clsid]);
 }
 
-static void item_link_q_warm(item *it) {
+static void item_link_q_warm(item *it)
+{
     pthread_mutex_lock(&lru_locks[it->slabs_clsid]);
     do_item_link_q(it);
     itemstats[it->slabs_clsid].moves_to_warm++;
     pthread_mutex_unlock(&lru_locks[it->slabs_clsid]);
 }
 
-static void do_item_unlink_q(item *it) {
+static void do_item_unlink_q(item *it)
+{
     item **head, **tail;
     head = &heads[it->slabs_clsid];
     tail = &tails[it->slabs_clsid];
@@ -460,8 +477,10 @@ static void do_item_unlink_q(item *it) {
     assert(it->next != it);
     assert(it->prev != it);
 
-    if (it->next) it->next->prev = it->prev;
-    if (it->prev) it->prev->next = it->next;
+    if (it->next)
+        it->next->prev = it->prev;
+    if (it->prev)
+        it->prev->next = it->next;
     sizes[it->slabs_clsid]--;
 #ifdef EXTSTORE
     if (it->it_flags & ITEM_HDR) {
@@ -476,15 +495,17 @@ static void do_item_unlink_q(item *it) {
     return;
 }
 
-static void item_unlink_q(item *it) {
+static void item_unlink_q(item *it)
+{
     pthread_mutex_lock(&lru_locks[it->slabs_clsid]);
     do_item_unlink_q(it);
     pthread_mutex_unlock(&lru_locks[it->slabs_clsid]);
 }
 
-int do_item_link(item *it, const uint32_t hv, const uint64_t cas) {
+int do_item_link(item *it, const uint32_t hv, const uint64_t cas)
+{
     MEMCACHED_ITEM_LINK(ITEM_key(it), it->nkey, it->nbytes);
-    assert((it->it_flags & (ITEM_LINKED|ITEM_SLABBED)) == 0);
+    assert((it->it_flags & (ITEM_LINKED | ITEM_SLABBED)) == 0);
     it->it_flags |= ITEM_LINKED;
     it->time = current_time;
 
@@ -504,7 +525,8 @@ int do_item_link(item *it, const uint32_t hv, const uint64_t cas) {
     return 1;
 }
 
-void do_item_unlink(item *it, const uint32_t hv) {
+void do_item_unlink(item *it, const uint32_t hv)
+{
     MEMCACHED_ITEM_UNLINK(ITEM_key(it), it->nkey, it->nbytes);
     if ((it->it_flags & ITEM_LINKED) != 0) {
         it->it_flags &= ~ITEM_LINKED;
@@ -520,7 +542,8 @@ void do_item_unlink(item *it, const uint32_t hv) {
 }
 
 /* FIXME: Is it necessary to keep this copy/pasted code? */
-void do_item_unlink_nolock(item *it, const uint32_t hv) {
+void do_item_unlink_nolock(item *it, const uint32_t hv)
+{
     MEMCACHED_ITEM_UNLINK(ITEM_key(it), it->nkey, it->nbytes);
     if ((it->it_flags & ITEM_LINKED) != 0) {
         it->it_flags &= ~ITEM_LINKED;
@@ -535,7 +558,8 @@ void do_item_unlink_nolock(item *it, const uint32_t hv) {
     }
 }
 
-void do_item_remove(item *it) {
+void do_item_remove(item *it)
+{
     MEMCACHED_ITEM_REMOVE(ITEM_key(it), it->nkey, it->nbytes);
     assert((it->it_flags & ITEM_SLABBED) == 0);
     assert(it->refcount > 0);
@@ -546,7 +570,8 @@ void do_item_remove(item *it) {
 }
 
 /* Bump the last accessed time, or relink if we're in compat mode */
-void do_item_update(item *it) {
+void do_item_update(item *it)
+{
     MEMCACHED_ITEM_UPDATE(ITEM_key(it), it->nkey, it->nbytes);
 
     /* Hits to COLD_LRU immediately move to WARM. */
@@ -575,16 +600,18 @@ void do_item_update(item *it) {
     }
 }
 
-int do_item_replace(item *it, item *new_it, const uint32_t hv, const uint64_t cas) {
-    MEMCACHED_ITEM_REPLACE(ITEM_key(it), it->nkey, it->nbytes,
-                           ITEM_key(new_it), new_it->nkey, new_it->nbytes);
+int do_item_replace(item *it, item *new_it, const uint32_t hv, const uint64_t cas)
+{
+    MEMCACHED_ITEM_REPLACE(ITEM_key(it), it->nkey, it->nbytes, ITEM_key(new_it), new_it->nkey,
+                           new_it->nbytes);
     assert((it->it_flags & ITEM_SLABBED) == 0);
 
     do_item_unlink(it, hv);
     return do_item_link(new_it, hv, cas);
 }
 
-void item_flush_expired(void) {
+void item_flush_expired(void)
+{
     int i;
     item *iter, *next;
     if (settings.oldest_live == 0)
@@ -636,8 +663,9 @@ void item_flush_expired(void) {
  * headers.
  * It may not be the best idea to leave it like this, but for now it's safe.
  */
-char *item_cachedump(const unsigned int slabs_clsid, const unsigned int limit, unsigned int *bytes) {
-    unsigned int memlimit = 2 * 1024 * 1024;   /* 2MB max response size */
+char *item_cachedump(const unsigned int slabs_clsid, const unsigned int limit, unsigned int *bytes)
+{
+    unsigned int memlimit = 2 * 1024 * 1024; /* 2MB max response size */
     char *buffer;
     unsigned int bufcurr;
     item *it;
@@ -668,11 +696,9 @@ char *item_cachedump(const unsigned int slabs_clsid, const unsigned int limit, u
         /* Copy the key since it may not be null-terminated in the struct */
         strncpy(key_temp, ITEM_key(it), it->nkey);
         key_temp[it->nkey] = 0x00; /* terminate */
-        len = snprintf(temp, sizeof(temp), "ITEM %s [%d b; %llu s]\r\n",
-                       key_temp, it->nbytes - 2,
-                       it->exptime == 0 ? 0 :
-                       (unsigned long long)it->exptime + process_started);
-        if (bufcurr + len + 6 > memlimit)  /* 6 is END\r\n\0 */
+        len = snprintf(temp, sizeof(temp), "ITEM %s [%d b; %llu s]\r\n", key_temp, it->nbytes - 2,
+                       it->exptime == 0 ? 0 : (unsigned long long)it->exptime + process_started);
+        if (bufcurr + len + 6 > memlimit) /* 6 is END\r\n\0 */
             break;
         memcpy(buffer + bufcurr, temp, len);
         bufcurr += len;
@@ -691,7 +717,8 @@ char *item_cachedump(const unsigned int slabs_clsid, const unsigned int limit, u
 /* With refactoring of the various stats code the automover shouldn't need a
  * custom function here.
  */
-void fill_item_stats_automove(item_stats_automove *am) {
+void fill_item_stats_automove(item_stats_automove *am)
+{
     int n;
     for (n = 0; n < MAX_NUMBER_OF_SLAB_CLASSES; n++) {
         item_stats_automove *cur = &am[n];
@@ -711,18 +738,19 @@ void fill_item_stats_automove(item_stats_automove *am) {
         } else if (tails[i]->nbytes == 0 && tails[i]->nkey == 0 && tails[i]->it_flags == 1) {
             /* it's a crawler, check previous entry */
             if (tails[i]->prev) {
-               cur->age = current_time - tails[i]->prev->time;
+                cur->age = current_time - tails[i]->prev->time;
             } else {
-               cur->age = 0;
+                cur->age = 0;
             }
         } else {
             cur->age = current_time - tails[i]->time;
         }
         pthread_mutex_unlock(&lru_locks[i]);
-     }
+    }
 }
 
-void item_stats_totals(ADD_STAT add_stats, void *c) {
+void item_stats_totals(ADD_STAT add_stats, void *c)
+{
     itemstats_t totals;
     memset(&totals, 0, sizeof(itemstats_t));
     int n;
@@ -747,39 +775,27 @@ void item_stats_totals(ADD_STAT add_stats, void *c) {
             pthread_mutex_unlock(&lru_locks[i]);
         }
     }
-    APPEND_STAT("expired_unfetched", "%llu",
-                (unsigned long long)totals.expired_unfetched);
-    APPEND_STAT("evicted_unfetched", "%llu",
-                (unsigned long long)totals.evicted_unfetched);
+    APPEND_STAT("expired_unfetched", "%llu", (unsigned long long)totals.expired_unfetched);
+    APPEND_STAT("evicted_unfetched", "%llu", (unsigned long long)totals.evicted_unfetched);
     if (settings.lru_maintainer_thread) {
-        APPEND_STAT("evicted_active", "%llu",
-                    (unsigned long long)totals.evicted_active);
+        APPEND_STAT("evicted_active", "%llu", (unsigned long long)totals.evicted_active);
     }
-    APPEND_STAT("evictions", "%llu",
-                (unsigned long long)totals.evicted);
-    APPEND_STAT("reclaimed", "%llu",
-                (unsigned long long)totals.reclaimed);
-    APPEND_STAT("crawler_reclaimed", "%llu",
-                (unsigned long long)totals.crawler_reclaimed);
-    APPEND_STAT("crawler_items_checked", "%llu",
-                (unsigned long long)totals.crawler_items_checked);
-    APPEND_STAT("lrutail_reflocked", "%llu",
-                (unsigned long long)totals.lrutail_reflocked);
+    APPEND_STAT("evictions", "%llu", (unsigned long long)totals.evicted);
+    APPEND_STAT("reclaimed", "%llu", (unsigned long long)totals.reclaimed);
+    APPEND_STAT("crawler_reclaimed", "%llu", (unsigned long long)totals.crawler_reclaimed);
+    APPEND_STAT("crawler_items_checked", "%llu", (unsigned long long)totals.crawler_items_checked);
+    APPEND_STAT("lrutail_reflocked", "%llu", (unsigned long long)totals.lrutail_reflocked);
     if (settings.lru_maintainer_thread) {
-        APPEND_STAT("moves_to_cold", "%llu",
-                    (unsigned long long)totals.moves_to_cold);
-        APPEND_STAT("moves_to_warm", "%llu",
-                    (unsigned long long)totals.moves_to_warm);
-        APPEND_STAT("moves_within_lru", "%llu",
-                    (unsigned long long)totals.moves_within_lru);
-        APPEND_STAT("direct_reclaims", "%llu",
-                    (unsigned long long)totals.direct_reclaims);
-        APPEND_STAT("lru_bumps_dropped", "%llu",
-                    (unsigned long long)lru_total_bumps_dropped());
+        APPEND_STAT("moves_to_cold", "%llu", (unsigned long long)totals.moves_to_cold);
+        APPEND_STAT("moves_to_warm", "%llu", (unsigned long long)totals.moves_to_warm);
+        APPEND_STAT("moves_within_lru", "%llu", (unsigned long long)totals.moves_within_lru);
+        APPEND_STAT("direct_reclaims", "%llu", (unsigned long long)totals.direct_reclaims);
+        APPEND_STAT("lru_bumps_dropped", "%llu", (unsigned long long)lru_total_bumps_dropped());
     }
 }
 
-void item_stats(ADD_STAT add_stats, void *c) {
+void item_stats(ADD_STAT add_stats, void *c)
+{
     struct thread_stats thread_stats;
     threadlocal_stats_aggregate(&thread_stats);
     itemstats_t totals;
@@ -789,7 +805,7 @@ void item_stats(ADD_STAT add_stats, void *c) {
         int x;
         int i;
         unsigned int size = 0;
-        unsigned int age  = 0;
+        unsigned int age = 0;
         unsigned int age_hot = 0;
         unsigned int age_warm = 0;
         unsigned int lru_size_map[4];
@@ -828,18 +844,18 @@ void item_stats(ADD_STAT add_stats, void *c) {
             if (lru_type_map[x] == COLD_LRU)
                 totals.evicted_time = itemstats[i].evicted_time;
             switch (lru_type_map[x]) {
-                case HOT_LRU:
-                    totals.hits_to_hot = thread_stats.lru_hits[i];
-                    break;
-                case WARM_LRU:
-                    totals.hits_to_warm = thread_stats.lru_hits[i];
-                    break;
-                case COLD_LRU:
-                    totals.hits_to_cold = thread_stats.lru_hits[i];
-                    break;
-                case TEMP_LRU:
-                    totals.hits_to_temp = thread_stats.lru_hits[i];
-                    break;
+            case HOT_LRU:
+                totals.hits_to_hot = thread_stats.lru_hits[i];
+                break;
+            case WARM_LRU:
+                totals.hits_to_warm = thread_stats.lru_hits[i];
+                break;
+            case COLD_LRU:
+                totals.hits_to_cold = thread_stats.lru_hits[i];
+                break;
+            case TEMP_LRU:
+                totals.hits_to_temp = thread_stats.lru_hits[i];
+                break;
             }
             pthread_mutex_unlock(&lru_locks[i]);
         }
@@ -857,54 +873,49 @@ void item_stats(ADD_STAT add_stats, void *c) {
             APPEND_NUM_FMT_STAT(fmt, n, "age_warm", "%u", age_warm);
         }
         APPEND_NUM_FMT_STAT(fmt, n, "age", "%u", age);
-        APPEND_NUM_FMT_STAT(fmt, n, "mem_requested", "%llu", (unsigned long long)totals.mem_requested);
-        APPEND_NUM_FMT_STAT(fmt, n, "evicted",
-                            "%llu", (unsigned long long)totals.evicted);
-        APPEND_NUM_FMT_STAT(fmt, n, "evicted_nonzero",
-                            "%llu", (unsigned long long)totals.evicted_nonzero);
-        APPEND_NUM_FMT_STAT(fmt, n, "evicted_time",
-                            "%u", totals.evicted_time);
-        APPEND_NUM_FMT_STAT(fmt, n, "outofmemory",
-                            "%llu", (unsigned long long)totals.outofmemory);
-        APPEND_NUM_FMT_STAT(fmt, n, "tailrepairs",
-                            "%llu", (unsigned long long)totals.tailrepairs);
-        APPEND_NUM_FMT_STAT(fmt, n, "reclaimed",
-                            "%llu", (unsigned long long)totals.reclaimed);
-        APPEND_NUM_FMT_STAT(fmt, n, "expired_unfetched",
-                            "%llu", (unsigned long long)totals.expired_unfetched);
-        APPEND_NUM_FMT_STAT(fmt, n, "evicted_unfetched",
-                            "%llu", (unsigned long long)totals.evicted_unfetched);
+        APPEND_NUM_FMT_STAT(fmt, n, "mem_requested", "%llu",
+                            (unsigned long long)totals.mem_requested);
+        APPEND_NUM_FMT_STAT(fmt, n, "evicted", "%llu", (unsigned long long)totals.evicted);
+        APPEND_NUM_FMT_STAT(fmt, n, "evicted_nonzero", "%llu",
+                            (unsigned long long)totals.evicted_nonzero);
+        APPEND_NUM_FMT_STAT(fmt, n, "evicted_time", "%u", totals.evicted_time);
+        APPEND_NUM_FMT_STAT(fmt, n, "outofmemory", "%llu", (unsigned long long)totals.outofmemory);
+        APPEND_NUM_FMT_STAT(fmt, n, "tailrepairs", "%llu", (unsigned long long)totals.tailrepairs);
+        APPEND_NUM_FMT_STAT(fmt, n, "reclaimed", "%llu", (unsigned long long)totals.reclaimed);
+        APPEND_NUM_FMT_STAT(fmt, n, "expired_unfetched", "%llu",
+                            (unsigned long long)totals.expired_unfetched);
+        APPEND_NUM_FMT_STAT(fmt, n, "evicted_unfetched", "%llu",
+                            (unsigned long long)totals.evicted_unfetched);
         if (settings.lru_maintainer_thread) {
-            APPEND_NUM_FMT_STAT(fmt, n, "evicted_active",
-                                "%llu", (unsigned long long)totals.evicted_active);
+            APPEND_NUM_FMT_STAT(fmt, n, "evicted_active", "%llu",
+                                (unsigned long long)totals.evicted_active);
         }
-        APPEND_NUM_FMT_STAT(fmt, n, "crawler_reclaimed",
-                            "%llu", (unsigned long long)totals.crawler_reclaimed);
-        APPEND_NUM_FMT_STAT(fmt, n, "crawler_items_checked",
-                            "%llu", (unsigned long long)totals.crawler_items_checked);
-        APPEND_NUM_FMT_STAT(fmt, n, "lrutail_reflocked",
-                            "%llu", (unsigned long long)totals.lrutail_reflocked);
+        APPEND_NUM_FMT_STAT(fmt, n, "crawler_reclaimed", "%llu",
+                            (unsigned long long)totals.crawler_reclaimed);
+        APPEND_NUM_FMT_STAT(fmt, n, "crawler_items_checked", "%llu",
+                            (unsigned long long)totals.crawler_items_checked);
+        APPEND_NUM_FMT_STAT(fmt, n, "lrutail_reflocked", "%llu",
+                            (unsigned long long)totals.lrutail_reflocked);
         if (settings.lru_maintainer_thread) {
-            APPEND_NUM_FMT_STAT(fmt, n, "moves_to_cold",
-                                "%llu", (unsigned long long)totals.moves_to_cold);
-            APPEND_NUM_FMT_STAT(fmt, n, "moves_to_warm",
-                                "%llu", (unsigned long long)totals.moves_to_warm);
-            APPEND_NUM_FMT_STAT(fmt, n, "moves_within_lru",
-                                "%llu", (unsigned long long)totals.moves_within_lru);
-            APPEND_NUM_FMT_STAT(fmt, n, "direct_reclaims",
-                                "%llu", (unsigned long long)totals.direct_reclaims);
-            APPEND_NUM_FMT_STAT(fmt, n, "hits_to_hot",
-                                "%llu", (unsigned long long)totals.hits_to_hot);
+            APPEND_NUM_FMT_STAT(fmt, n, "moves_to_cold", "%llu",
+                                (unsigned long long)totals.moves_to_cold);
+            APPEND_NUM_FMT_STAT(fmt, n, "moves_to_warm", "%llu",
+                                (unsigned long long)totals.moves_to_warm);
+            APPEND_NUM_FMT_STAT(fmt, n, "moves_within_lru", "%llu",
+                                (unsigned long long)totals.moves_within_lru);
+            APPEND_NUM_FMT_STAT(fmt, n, "direct_reclaims", "%llu",
+                                (unsigned long long)totals.direct_reclaims);
+            APPEND_NUM_FMT_STAT(fmt, n, "hits_to_hot", "%llu",
+                                (unsigned long long)totals.hits_to_hot);
 
-            APPEND_NUM_FMT_STAT(fmt, n, "hits_to_warm",
-                                "%llu", (unsigned long long)totals.hits_to_warm);
+            APPEND_NUM_FMT_STAT(fmt, n, "hits_to_warm", "%llu",
+                                (unsigned long long)totals.hits_to_warm);
 
-            APPEND_NUM_FMT_STAT(fmt, n, "hits_to_cold",
-                                "%llu", (unsigned long long)totals.hits_to_cold);
+            APPEND_NUM_FMT_STAT(fmt, n, "hits_to_cold", "%llu",
+                                (unsigned long long)totals.hits_to_cold);
 
-            APPEND_NUM_FMT_STAT(fmt, n, "hits_to_temp",
-                                "%llu", (unsigned long long)totals.hits_to_temp);
-
+            APPEND_NUM_FMT_STAT(fmt, n, "hits_to_temp", "%llu",
+                                (unsigned long long)totals.hits_to_temp);
         }
     }
 
@@ -912,39 +923,47 @@ void item_stats(ADD_STAT add_stats, void *c) {
     add_stats(NULL, 0, NULL, 0, c);
 }
 
-bool item_stats_sizes_status(void) {
+bool item_stats_sizes_status(void)
+{
     bool ret = false;
     if (stats_sizes_hist != NULL)
         ret = true;
     return ret;
 }
 
-void item_stats_sizes_init(void) {
+void item_stats_sizes_init(void)
+{
     if (stats_sizes_hist != NULL)
         return;
     stats_sizes_buckets = settings.item_size_max / 32 + 1;
     stats_sizes_hist = calloc(stats_sizes_buckets, sizeof(int));
 }
 
-void item_stats_sizes_add(item *it) {
+void item_stats_sizes_add(item *it)
+{
     if (stats_sizes_hist == NULL)
         return;
     int ntotal = ITEM_ntotal(it);
     int bucket = ntotal / 32;
-    if ((ntotal % 32) != 0) bucket++;
-    if (bucket < stats_sizes_buckets) stats_sizes_hist[bucket]++;
+    if ((ntotal % 32) != 0)
+        bucket++;
+    if (bucket < stats_sizes_buckets)
+        stats_sizes_hist[bucket]++;
 }
 
 /* I think there's no way for this to be accurate without using the CAS value.
  * Since items getting their time value bumped will pass this validation.
  */
-void item_stats_sizes_remove(item *it) {
+void item_stats_sizes_remove(item *it)
+{
     if (stats_sizes_hist == NULL)
         return;
     int ntotal = ITEM_ntotal(it);
     int bucket = ntotal / 32;
-    if ((ntotal % 32) != 0) bucket++;
-    if (bucket < stats_sizes_buckets) stats_sizes_hist[bucket]--;
+    if ((ntotal % 32) != 0)
+        bucket++;
+    if (bucket < stats_sizes_buckets)
+        stats_sizes_hist[bucket]--;
 }
 
 /** dumps out a list of objects of each size, with granularity of 32 bytes */
@@ -953,7 +972,8 @@ void item_stats_sizes_remove(item *it) {
  * work, so items can't go invalid, and it's only looking at header sizes
  * which don't change.
  */
-void item_stats_sizes(ADD_STAT add_stats, void *c) {
+void item_stats_sizes(ADD_STAT add_stats, void *c)
+{
     if (stats_sizes_hist != NULL) {
         int i;
         for (i = 0; i < stats_sizes_buckets; i++) {
@@ -971,7 +991,9 @@ void item_stats_sizes(ADD_STAT add_stats, void *c) {
 }
 
 /** wrapper around assoc_find which does the lazy expiration logic */
-item *do_item_get(const char *key, const size_t nkey, const uint32_t hv, LIBEVENT_THREAD *t, const bool do_update) {
+item *do_item_get(const char *key, const size_t nkey, const uint32_t hv, LIBEVENT_THREAD *t,
+                  const bool do_update)
+{
     item *it = assoc_find(key, nkey, hv);
     if (it != NULL) {
         refcount_incr(it);
@@ -1027,8 +1049,8 @@ item *do_item_get(const char *key, const size_t nkey, const uint32_t hv, LIBEVEN
     if (settings.verbose > 2)
         fprintf(stderr, "\n");
     /* For now this is in addition to the above verbose logging. */
-    LOGGER_LOG(t->l, LOG_FETCHERS, LOGGER_ITEM_GET, NULL, was_found, key,
-               nkey, (it) ? it->nbytes : 0, (it) ? ITEM_clsid(it) : 0, t->cur_sfd);
+    LOGGER_LOG(t->l, LOG_FETCHERS, LOGGER_ITEM_GET, NULL, was_found, key, nkey,
+               (it) ? it->nbytes : 0, (it) ? ITEM_clsid(it) : 0, t->cur_sfd);
 
     return it;
 }
@@ -1036,7 +1058,8 @@ item *do_item_get(const char *key, const size_t nkey, const uint32_t hv, LIBEVEN
 // Requires lock held for item.
 // Split out of do_item_get() to allow mget functions to look through header
 // data before losing state modified via the bump function.
-void do_item_bump(LIBEVENT_THREAD *t, item *it, const uint32_t hv) {
+void do_item_bump(LIBEVENT_THREAD *t, item *it, const uint32_t hv)
+{
     /* We update the hit markers only during fetches.
      * An item needs to be hit twice overall to be considered
      * ACTIVE, but only needs a single hit to maintain activity
@@ -1063,8 +1086,9 @@ void do_item_bump(LIBEVENT_THREAD *t, item *it, const uint32_t hv) {
     }
 }
 
-item *do_item_touch(const char *key, size_t nkey, uint32_t exptime,
-                    const uint32_t hv, LIBEVENT_THREAD *t) {
+item *do_item_touch(const char *key, size_t nkey, uint32_t exptime, const uint32_t hv,
+                    LIBEVENT_THREAD *t)
+{
     item *it = do_item_get(key, nkey, hv, t, DO_UPDATE);
     if (it != NULL) {
         it->exptime = exptime;
@@ -1076,9 +1100,10 @@ item *do_item_touch(const char *key, size_t nkey, uint32_t exptime,
 
 /* Returns number of items remove, expired, or evicted.
  * Callable from worker threads or the LRU maintainer thread */
-int lru_pull_tail(const int orig_id, const int cur_lru,
-        const uint64_t total_bytes, const uint8_t flags, const rel_time_t max_age,
-        struct lru_pull_tail_return *ret_it) {
+int lru_pull_tail(const int orig_id, const int cur_lru, const uint64_t total_bytes,
+                  const uint8_t flags, const rel_time_t max_age,
+                  struct lru_pull_tail_return *ret_it)
+{
     item *it = NULL;
     int id = orig_id;
     int removed = 0;
@@ -1096,7 +1121,7 @@ int lru_pull_tail(const int orig_id, const int cur_lru,
     pthread_mutex_lock(&lru_locks[id]);
     search = tails[id];
     /* We walk up *only* for locked items, and if bottom is expired. */
-    for (; tries > 0 && search != NULL; tries--, search=next_it) {
+    for (; tries > 0 && search != NULL; tries--, search = next_it) {
         /* we might relink search mid-loop, so search->prev isn't reliable */
         next_it = search->prev;
         if (search->nbytes == 0 && search->nkey == 0 && search->it_flags == 1) {
@@ -1121,7 +1146,7 @@ int lru_pull_tail(const int orig_id, const int cur_lru,
             /* In case of refcount leaks, enable for quick workaround. */
             /* WARNING: This can cause terrible corruption */
             if (settings.tail_repair_time &&
-                    search->time + settings.tail_repair_time < current_time) {
+                search->time + settings.tail_repair_time < current_time) {
                 itemstats[id].tailrepairs++;
                 search->refcount = 1;
                 /* This will call item_remove -> item_free since refcnt is 1 */
@@ -1133,8 +1158,7 @@ int lru_pull_tail(const int orig_id, const int cur_lru,
         }
 
         /* Expired or flushed */
-        if ((search->exptime != 0 && search->exptime < current_time)
-            || item_is_flushed(search)) {
+        if ((search->exptime != 0 && search->exptime < current_time) || item_is_flushed(search)) {
             itemstats[id].reclaimed++;
             if ((search->it_flags & ITEM_FETCHED) == 0) {
                 itemstats[id].expired_unfetched++;
@@ -1155,81 +1179,80 @@ int lru_pull_tail(const int orig_id, const int cur_lru,
          * If we're COLD_LRU, send to WARM_LRU unless we need to evict
          */
         switch (cur_lru) {
-            case HOT_LRU:
-                limit = total_bytes * settings.hot_lru_pct / 100;
-            case WARM_LRU:
-                if (limit == 0)
-                    limit = total_bytes * settings.warm_lru_pct / 100;
-                /* Rescue ACTIVE items aggressively */
-                if ((search->it_flags & ITEM_ACTIVE) != 0) {
-                    search->it_flags &= ~ITEM_ACTIVE;
-                    removed++;
-                    if (cur_lru == WARM_LRU) {
-                        itemstats[id].moves_within_lru++;
-                        do_item_unlink_q(search);
-                        do_item_link_q(search);
-                        do_item_remove(search);
-                        item_trylock_unlock(hold_lock);
-                    } else {
-                        /* Active HOT_LRU items flow to WARM */
-                        itemstats[id].moves_to_warm++;
-                        move_to_lru = WARM_LRU;
-                        do_item_unlink_q(search);
-                        it = search;
-                    }
-                } else if (sizes_bytes[id] > limit ||
-                           current_time - search->time > max_age) {
-                    itemstats[id].moves_to_cold++;
-                    move_to_lru = COLD_LRU;
+        case HOT_LRU:
+            limit = total_bytes * settings.hot_lru_pct / 100;
+        case WARM_LRU:
+            if (limit == 0)
+                limit = total_bytes * settings.warm_lru_pct / 100;
+            /* Rescue ACTIVE items aggressively */
+            if ((search->it_flags & ITEM_ACTIVE) != 0) {
+                search->it_flags &= ~ITEM_ACTIVE;
+                removed++;
+                if (cur_lru == WARM_LRU) {
+                    itemstats[id].moves_within_lru++;
                     do_item_unlink_q(search);
-                    it = search;
-                    removed++;
-                    break;
+                    do_item_link_q(search);
+                    do_item_remove(search);
+                    item_trylock_unlock(hold_lock);
                 } else {
-                    /* Don't want to move to COLD, not active, bail out */
-                    it = search;
-                }
-                break;
-            case COLD_LRU:
-                it = search; /* No matter what, we're stopping */
-                if (flags & LRU_PULL_EVICT) {
-                    if (settings.evict_to_free == 0) {
-                        /* Don't think we need a counter for this. It'll OOM.  */
-                        break;
-                    }
-                    itemstats[id].evicted++;
-                    itemstats[id].evicted_time = current_time - search->time;
-                    if (search->exptime != 0)
-                        itemstats[id].evicted_nonzero++;
-                    if ((search->it_flags & ITEM_FETCHED) == 0) {
-                        itemstats[id].evicted_unfetched++;
-                    }
-                    if ((search->it_flags & ITEM_ACTIVE)) {
-                        itemstats[id].evicted_active++;
-                    }
-                    LOGGER_LOG(NULL, LOG_EVICTIONS, LOGGER_EVICTION, search);
-                    STORAGE_delete(ext_storage, search);
-                    do_item_unlink_nolock(search, hv);
-                    removed++;
-                    if (settings.slab_automove == 2) {
-                        slabs_reassign(settings.slab_rebal, -1, orig_id, SLABS_REASSIGN_ALLOW_EVICTIONS);
-                    }
-                } else if (flags & LRU_PULL_RETURN_ITEM) {
-                    /* Keep a reference to this item and return it. */
-                    ret_it->it = it;
-                    ret_it->hv = hv;
-                } else if ((search->it_flags & ITEM_ACTIVE) != 0
-                        && settings.lru_segmented) {
+                    /* Active HOT_LRU items flow to WARM */
                     itemstats[id].moves_to_warm++;
-                    search->it_flags &= ~ITEM_ACTIVE;
                     move_to_lru = WARM_LRU;
                     do_item_unlink_q(search);
-                    removed++;
+                    it = search;
                 }
+            } else if (sizes_bytes[id] > limit || current_time - search->time > max_age) {
+                itemstats[id].moves_to_cold++;
+                move_to_lru = COLD_LRU;
+                do_item_unlink_q(search);
+                it = search;
+                removed++;
                 break;
-            case TEMP_LRU:
-                it = search; /* Kill the loop. Parent only interested in reclaims */
-                break;
+            } else {
+                /* Don't want to move to COLD, not active, bail out */
+                it = search;
+            }
+            break;
+        case COLD_LRU:
+            it = search; /* No matter what, we're stopping */
+            if (flags & LRU_PULL_EVICT) {
+                if (settings.evict_to_free == 0) {
+                    /* Don't think we need a counter for this. It'll OOM.  */
+                    break;
+                }
+                itemstats[id].evicted++;
+                itemstats[id].evicted_time = current_time - search->time;
+                if (search->exptime != 0)
+                    itemstats[id].evicted_nonzero++;
+                if ((search->it_flags & ITEM_FETCHED) == 0) {
+                    itemstats[id].evicted_unfetched++;
+                }
+                if ((search->it_flags & ITEM_ACTIVE)) {
+                    itemstats[id].evicted_active++;
+                }
+                LOGGER_LOG(NULL, LOG_EVICTIONS, LOGGER_EVICTION, search);
+                STORAGE_delete(ext_storage, search);
+                do_item_unlink_nolock(search, hv);
+                removed++;
+                if (settings.slab_automove == 2) {
+                    slabs_reassign(settings.slab_rebal, -1, orig_id,
+                                   SLABS_REASSIGN_ALLOW_EVICTIONS);
+                }
+            } else if (flags & LRU_PULL_RETURN_ITEM) {
+                /* Keep a reference to this item and return it. */
+                ret_it->it = it;
+                ret_it->hv = hv;
+            } else if ((search->it_flags & ITEM_ACTIVE) != 0 && settings.lru_segmented) {
+                itemstats[id].moves_to_warm++;
+                search->it_flags &= ~ITEM_ACTIVE;
+                move_to_lru = WARM_LRU;
+                do_item_unlink_q(search);
+                removed++;
+            }
+            break;
+        case TEMP_LRU:
+            it = search; /* Kill the loop. Parent only interested in reclaims */
+            break;
         }
         if (it != NULL)
             break;
@@ -1252,22 +1275,25 @@ int lru_pull_tail(const int orig_id, const int cur_lru,
     return removed;
 }
 
-
 /* TODO: Third place this code needs to be deduped */
-static void lru_bump_buf_link_q(lru_bump_buf *b) {
+static void lru_bump_buf_link_q(lru_bump_buf *b)
+{
     pthread_mutex_lock(&bump_buf_lock);
     assert(b != bump_buf_head);
 
     b->prev = 0;
     b->next = bump_buf_head;
-    if (b->next) b->next->prev = b;
+    if (b->next)
+        b->next->prev = b;
     bump_buf_head = b;
-    if (bump_buf_tail == 0) bump_buf_tail = b;
+    if (bump_buf_tail == 0)
+        bump_buf_tail = b;
     pthread_mutex_unlock(&bump_buf_lock);
     return;
 }
 
-void *item_lru_bump_buf_create(void) {
+void *item_lru_bump_buf_create(void)
+{
     lru_bump_buf *b = calloc(1, sizeof(lru_bump_buf));
     if (b == NULL) {
         return NULL;
@@ -1285,11 +1311,12 @@ void *item_lru_bump_buf_create(void) {
     return b;
 }
 
-static bool lru_bump_async(lru_bump_buf *b, item *it, uint32_t hv) {
+static bool lru_bump_async(lru_bump_buf *b, item *it, uint32_t hv)
+{
     bool ret = true;
     refcount_incr(it);
     pthread_mutex_lock(&b->mutex);
-    lru_bump_entry *be = (lru_bump_entry *) bipbuf_request(b->buf, sizeof(lru_bump_entry));
+    lru_bump_entry *be = (lru_bump_entry *)bipbuf_request(b->buf, sizeof(lru_bump_entry));
     if (be != NULL) {
         be->it = it;
         be->hv = hv;
@@ -1314,16 +1341,17 @@ static bool lru_bump_async(lru_bump_buf *b, item *it, uint32_t hv) {
  * If very few hits on cold this would avoid extra memory barriers from LRU
  * maintainer thread. If many hits, they'll just stay in the list.
  */
-static bool lru_maintainer_bumps(void) {
+static bool lru_maintainer_bumps(void)
+{
     lru_bump_buf *b;
     lru_bump_entry *be;
     unsigned int size;
     unsigned int todo;
     bool bumped = false;
     pthread_mutex_lock(&bump_buf_lock);
-    for (b = bump_buf_head; b != NULL; b=b->next) {
+    for (b = bump_buf_head; b != NULL; b = b->next) {
         pthread_mutex_lock(&b->mutex);
-        be = (lru_bump_entry *) bipbuf_peek_all(b->buf, &size);
+        be = (lru_bump_entry *)bipbuf_peek_all(b->buf, &size);
         pthread_mutex_unlock(&b->mutex);
 
         if (be == NULL) {
@@ -1342,18 +1370,19 @@ static bool lru_maintainer_bumps(void) {
         }
 
         pthread_mutex_lock(&b->mutex);
-        be = (lru_bump_entry *) bipbuf_poll(b->buf, size);
+        be = (lru_bump_entry *)bipbuf_poll(b->buf, size);
         pthread_mutex_unlock(&b->mutex);
     }
     pthread_mutex_unlock(&bump_buf_lock);
     return bumped;
 }
 
-static uint64_t lru_total_bumps_dropped(void) {
+static uint64_t lru_total_bumps_dropped(void)
+{
     uint64_t total = 0;
     lru_bump_buf *b;
     pthread_mutex_lock(&bump_buf_lock);
-    for (b = bump_buf_head; b != NULL; b=b->next) {
+    for (b = bump_buf_head; b != NULL; b = b->next) {
         pthread_mutex_lock(&b->mutex);
         total += b->dropped;
         pthread_mutex_unlock(&b->mutex);
@@ -1370,15 +1399,15 @@ static uint64_t lru_total_bumps_dropped(void) {
  * locks can't handle much more than that. Leaving a TODO for how to
  * autoadjust in the future.
  */
-static int lru_maintainer_juggle(const int slabs_clsid) {
+static int lru_maintainer_juggle(const int slabs_clsid)
+{
     int i;
     int did_moves = 0;
     uint64_t total_bytes = 0;
     unsigned int chunks_perslab = 0;
     //unsigned int chunks_free = 0;
     /* TODO: if free_chunks below high watermark, increase aggressiveness */
-    slabs_available_chunks(slabs_clsid, NULL,
-            &chunks_perslab);
+    slabs_available_chunks(slabs_clsid, NULL, &chunks_perslab);
     if (settings.temp_lru) {
         /* Only looking for reclaims. Run before we size the LRU. */
         for (i = 0; i < 500; i++) {
@@ -1395,36 +1424,39 @@ static int lru_maintainer_juggle(const int slabs_clsid) {
     rel_time_t warm_age = 0;
     /* If LRU is in flat mode, force items to drain into COLD via max age of 0 */
     if (settings.lru_segmented) {
-        pthread_mutex_lock(&lru_locks[slabs_clsid|COLD_LRU]);
-        if (tails[slabs_clsid|COLD_LRU]) {
-            cold_age = current_time - tails[slabs_clsid|COLD_LRU]->time;
+        pthread_mutex_lock(&lru_locks[slabs_clsid | COLD_LRU]);
+        if (tails[slabs_clsid | COLD_LRU]) {
+            cold_age = current_time - tails[slabs_clsid | COLD_LRU]->time;
         }
         // Also build up total_bytes for the classes.
-        total_bytes += sizes_bytes[slabs_clsid|COLD_LRU];
-        pthread_mutex_unlock(&lru_locks[slabs_clsid|COLD_LRU]);
+        total_bytes += sizes_bytes[slabs_clsid | COLD_LRU];
+        pthread_mutex_unlock(&lru_locks[slabs_clsid | COLD_LRU]);
 
         hot_age = cold_age * settings.hot_max_factor;
         warm_age = cold_age * settings.warm_max_factor;
 
         // total_bytes doesn't have to be exact. cache it for the juggles.
-        pthread_mutex_lock(&lru_locks[slabs_clsid|HOT_LRU]);
-        total_bytes += sizes_bytes[slabs_clsid|HOT_LRU];
-        pthread_mutex_unlock(&lru_locks[slabs_clsid|HOT_LRU]);
+        pthread_mutex_lock(&lru_locks[slabs_clsid | HOT_LRU]);
+        total_bytes += sizes_bytes[slabs_clsid | HOT_LRU];
+        pthread_mutex_unlock(&lru_locks[slabs_clsid | HOT_LRU]);
 
-        pthread_mutex_lock(&lru_locks[slabs_clsid|WARM_LRU]);
-        total_bytes += sizes_bytes[slabs_clsid|WARM_LRU];
-        pthread_mutex_unlock(&lru_locks[slabs_clsid|WARM_LRU]);
+        pthread_mutex_lock(&lru_locks[slabs_clsid | WARM_LRU]);
+        total_bytes += sizes_bytes[slabs_clsid | WARM_LRU];
+        pthread_mutex_unlock(&lru_locks[slabs_clsid | WARM_LRU]);
     }
 
     /* Juggle HOT/WARM up to N times */
     for (i = 0; i < 500; i++) {
         int do_more = 0;
-        if (lru_pull_tail(slabs_clsid, HOT_LRU, total_bytes, LRU_PULL_CRAWL_BLOCKS, hot_age, NULL) ||
-            lru_pull_tail(slabs_clsid, WARM_LRU, total_bytes, LRU_PULL_CRAWL_BLOCKS, warm_age, NULL)) {
+        if (lru_pull_tail(slabs_clsid, HOT_LRU, total_bytes, LRU_PULL_CRAWL_BLOCKS, hot_age,
+                          NULL) ||
+            lru_pull_tail(slabs_clsid, WARM_LRU, total_bytes, LRU_PULL_CRAWL_BLOCKS, warm_age,
+                          NULL)) {
             do_more++;
         }
         if (settings.lru_segmented) {
-            do_more += lru_pull_tail(slabs_clsid, COLD_LRU, total_bytes, LRU_PULL_CRAWL_BLOCKS, 0, NULL);
+            do_more +=
+                lru_pull_tail(slabs_clsid, COLD_LRU, total_bytes, LRU_PULL_CRAWL_BLOCKS, 0, NULL);
         }
         if (do_more == 0)
             break;
@@ -1447,7 +1479,8 @@ static int lru_maintainer_juggle(const int slabs_clsid) {
  * The latter is to avoid newly started daemons from waiting too long before
  * retrying a crawl.
  */
-static void lru_maintainer_crawler_check(struct crawler_expired_data *cdata, logger *l) {
+static void lru_maintainer_crawler_check(struct crawler_expired_data *cdata, logger *l)
+{
     int i;
     static rel_time_t next_crawls[POWER_LARGEST];
     static rel_time_t next_crawl_wait[POWER_LARGEST];
@@ -1495,29 +1528,23 @@ static void lru_maintainer_crawler_check(struct crawler_expired_data *cdata, log
 
             next_crawls[i] = current_time + next_crawl_wait[i] + 5;
             switch (GET_LRU(i)) {
-                case HOT_LRU:
-                    lru_name = "hot";
-                    break;
-                case WARM_LRU:
-                    lru_name = "warm";
-                    break;
-                case COLD_LRU:
-                    lru_name = "cold";
-                    break;
-                case TEMP_LRU:
-                    lru_name = "temp";
-                    break;
+            case HOT_LRU:
+                lru_name = "hot";
+                break;
+            case WARM_LRU:
+                lru_name = "warm";
+                break;
+            case COLD_LRU:
+                lru_name = "cold";
+                break;
+            case TEMP_LRU:
+                lru_name = "temp";
+                break;
             }
-            LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_CRAWLER_STATUS, NULL,
-                    CLEAR_LRU(i),
-                    lru_name,
-                    (unsigned long long)low_watermark,
-                    (unsigned long long)available_reclaims,
-                    (unsigned int)since_run,
-                    next_crawls[i] - current_time,
-                    s->end_time - s->start_time,
-                    s->seen,
-                    s->reclaimed);
+            LOGGER_LOG(l, LOG_SYSEVENTS, LOGGER_CRAWLER_STATUS, NULL, CLEAR_LRU(i), lru_name,
+                       (unsigned long long)low_watermark, (unsigned long long)available_reclaims,
+                       (unsigned int)since_run, next_crawls[i] - current_time,
+                       s->end_time - s->start_time, s->seen, s->reclaimed);
             // Got our calculation, avoid running until next actual run.
             s->run_complete = false;
             pthread_mutex_unlock(&cdata->lock);
@@ -1543,18 +1570,18 @@ static void lru_maintainer_crawler_check(struct crawler_expired_data *cdata, log
 
 static pthread_t lru_maintainer_tid;
 
-#define MAX_LRU_MAINTAINER_SLEEP (1000000-1)
+#define MAX_LRU_MAINTAINER_SLEEP (1000000 - 1)
 #define MIN_LRU_MAINTAINER_SLEEP 1000
 
-static void *lru_maintainer_thread(void *arg) {
+static void *lru_maintainer_thread(void *arg)
+{
     int i;
     useconds_t to_sleep = MIN_LRU_MAINTAINER_SLEEP;
     useconds_t last_sleep = MIN_LRU_MAINTAINER_SLEEP;
     rel_time_t last_crawler_check = 0;
     useconds_t next_juggles[MAX_NUMBER_OF_SLAB_CLASSES] = {0};
     useconds_t backoff_juggles[MAX_NUMBER_OF_SLAB_CLASSES] = {0};
-    struct crawler_expired_data *cdata =
-        calloc(1, sizeof(struct crawler_expired_data));
+    struct crawler_expired_data *cdata = calloc(1, sizeof(struct crawler_expired_data));
     if (cdata == NULL) {
         fprintf(stderr, "Failed to allocate crawler data for LRU maintainer thread\n");
         abort();
@@ -1634,7 +1661,8 @@ static void *lru_maintainer_thread(void *arg) {
     return NULL;
 }
 
-int stop_lru_maintainer_thread(void) {
+int stop_lru_maintainer_thread(void)
+{
     int ret;
     pthread_mutex_lock(&lru_maintainer_lock);
     /* LRU thread is a sleep loop, will die on its own */
@@ -1648,16 +1676,15 @@ int stop_lru_maintainer_thread(void) {
     return 0;
 }
 
-int start_lru_maintainer_thread(void *arg) {
+int start_lru_maintainer_thread(void *arg)
+{
     int ret;
 
     pthread_mutex_lock(&lru_maintainer_lock);
     do_run_lru_maintainer_thread = 1;
     settings.lru_maintainer_thread = true;
-    if ((ret = pthread_create(&lru_maintainer_tid, NULL,
-        lru_maintainer_thread, arg)) != 0) {
-        fprintf(stderr, "Can't create LRU maintainer thread: %s\n",
-            strerror(ret));
+    if ((ret = pthread_create(&lru_maintainer_tid, NULL, lru_maintainer_thread, arg)) != 0) {
+        fprintf(stderr, "Can't create LRU maintainer thread: %s\n", strerror(ret));
         pthread_mutex_unlock(&lru_maintainer_lock);
         return -1;
     }
@@ -1668,16 +1695,19 @@ int start_lru_maintainer_thread(void *arg) {
 }
 
 /* If we hold this lock, crawler can't wake up or move */
-void lru_maintainer_pause(void) {
+void lru_maintainer_pause(void)
+{
     pthread_mutex_lock(&lru_maintainer_lock);
 }
 
-void lru_maintainer_resume(void) {
+void lru_maintainer_resume(void)
+{
     pthread_mutex_unlock(&lru_maintainer_lock);
 }
 
 /* Tail linkers and crawler for the LRU crawler. */
-void do_item_linktail_q(item *it) { /* item is the new tail */
+void do_item_linktail_q(item *it)
+{ /* item is the new tail */
     item **head, **tail;
     assert(it->it_flags == 1);
     assert(it->nbytes == 0);
@@ -1694,11 +1724,13 @@ void do_item_linktail_q(item *it) { /* item is the new tail */
         it->prev->next = it;
     }
     *tail = it;
-    if (*head == 0) *head = it;
+    if (*head == 0)
+        *head = it;
     return;
 }
 
-void do_item_unlinktail_q(item *it) {
+void do_item_unlinktail_q(item *it)
+{
     item **head, **tail;
     head = &heads[it->slabs_clsid];
     tail = &tails[it->slabs_clsid];
@@ -1714,14 +1746,17 @@ void do_item_unlinktail_q(item *it) {
     assert(it->next != it);
     assert(it->prev != it);
 
-    if (it->next) it->next->prev = it->prev;
-    if (it->prev) it->prev->next = it->next;
+    if (it->next)
+        it->next->prev = it->prev;
+    if (it->prev)
+        it->prev->next = it->next;
     return;
 }
 
 /* This is too convoluted, but it's a difficult shuffle. Try to rewrite it
  * more clearly. */
-item *do_item_crawl_q(item *it) {
+item *do_item_crawl_q(item *it)
+{
     item **head, **tail;
     assert(it->it_flags == 1);
     assert(it->nbytes == 0);

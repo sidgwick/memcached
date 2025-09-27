@@ -11,14 +11,14 @@
 #define _DO_TOUCH true
 #define _NO_TOUCH false
 
-static int _store_item_copy_from_buf(item *d_it, char *buf, const int len) {
+static int _store_item_copy_from_buf(item *d_it, char *buf, const int len)
+{
     if (d_it->it_flags & ITEM_CHUNKED) {
-        item_chunk *dch = (item_chunk *) ITEM_schunk(d_it);
+        item_chunk *dch = (item_chunk *)ITEM_schunk(d_it);
         int done = 0;
         // Fill dch's via a flat data buffer
         while (len > done && dch) {
-            int todo = (dch->size - dch->used < len - done)
-                ? dch->size - dch->used : len - done;
+            int todo = (dch->size - dch->used < len - done) ? dch->size - dch->used : len - done;
             memcpy(dch->data + dch->used, buf + done, todo);
             done += todo;
             dch->used += todo;
@@ -44,7 +44,8 @@ static int _store_item_copy_from_buf(item *d_it, char *buf, const int len) {
 // TODO (v2): out_string() needs to change to just take a *resp, but I don't
 // want to do the huge refactor in this change series. So for now we have a
 // custom out_string().
-static void pout_string(mc_resp *resp, const char *str) {
+static void pout_string(mc_resp *resp, const char *str)
+{
     size_t len;
     bool skip = resp->skip;
     assert(resp != NULL);
@@ -77,13 +78,15 @@ static void pout_string(mc_resp *resp, const char *str) {
 }
 
 // For meta commands error strings override the quiet flag.
-static void pout_errstring(mc_resp *resp, const char *str) {
+static void pout_errstring(mc_resp *resp, const char *str)
+{
     resp->skip = false;
     pout_string(resp, str);
 }
 
 #ifdef EXTSTORE
-static void _storage_get_item_cb(void *e, obj_io *eio, int ret) {
+static void _storage_get_item_cb(void *e, obj_io *eio, int ret)
+{
     io_pending_proxy_t *io = (io_pending_proxy_t *)eio->data;
     assert(io->active == true);
     mc_resp *resp = io->tresp;
@@ -94,8 +97,8 @@ static void _storage_get_item_cb(void *e, obj_io *eio, int ret) {
         miss = true;
     } else {
         uint32_t crc2;
-        uint32_t crc = (uint32_t) read_it->exptime;
-        crc2 = crc32c(0, (char *)read_it+STORE_OFFSET, eio->len-STORE_OFFSET);
+        uint32_t crc = (uint32_t)read_it->exptime;
+        crc2 = crc32c(0, (char *)read_it + STORE_OFFSET, eio->len - STORE_OFFSET);
 
         if (crc != crc2) {
             miss = true;
@@ -137,8 +140,8 @@ static void _storage_get_item_cb(void *e, obj_io *eio, int ret) {
 
 // TODO (v2): if the item is smaller than resp->wbuf[] shouldn't we just read
 // directly into there? item only necessary for recache.
-static int proxy_storage_get(LIBEVENT_THREAD *t, item *it, mc_resp *resp,
-        int type) {
+static int proxy_storage_get(LIBEVENT_THREAD *t, item *it, mc_resp *resp, int type)
+{
 #ifdef NEED_ALIGN
     item_hdr hdr;
     memcpy(&hdr, ITEM_data(it), sizeof(hdr));
@@ -202,7 +205,8 @@ static int proxy_storage_get(LIBEVENT_THREAD *t, item *it, mc_resp *resp,
 #endif // EXTSTORE
 
 /* client flags == 0 means use no storage for client flags */
-static inline int make_ascii_get_suffix(char *suffix, item *it, bool return_cas, int nbytes) {
+static inline int make_ascii_get_suffix(char *suffix, item *it, bool return_cas, int nbytes)
+{
     char *p = suffix;
     *p = ' ';
     p++;
@@ -210,23 +214,25 @@ static inline int make_ascii_get_suffix(char *suffix, item *it, bool return_cas,
         *p = '0';
         p++;
     } else {
-        p = itoa_u64(*((client_flags_t *) ITEM_suffix(it)), p);
+        p = itoa_u64(*((client_flags_t *)ITEM_suffix(it)), p);
     }
     *p = ' ';
-    p = itoa_u32(nbytes-2, p+1);
+    p = itoa_u32(nbytes - 2, p + 1);
 
     if (return_cas) {
         *p = ' ';
-        p = itoa_u64(ITEM_get_cas(it), p+1);
+        p = itoa_u64(ITEM_get_cas(it), p + 1);
     }
 
     *p = '\r';
-    *(p+1) = '\n';
-    *(p+2) = '\0';
+    *(p + 1) = '\n';
+    *(p + 2) = '\0';
     return (p - suffix) + 2;
 }
 
-static void process_get_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp, bool return_cas, bool should_touch) {
+static void process_get_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp, bool return_cas,
+                            bool should_touch)
+{
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     int nkey = pr->klen;
     rel_time_t exptime = 0;
@@ -239,38 +245,39 @@ static void process_get_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp,
 
     item *it = limited_get(key, nkey, t, exptime, should_touch, DO_UPDATE, &overflow);
     if (it) {
-      int nbytes = it->nbytes;;
-      nbytes = it->nbytes;
-      char *p = resp->wbuf;
-      memcpy(p, "VALUE ", 6);
-      p += 6;
-      memcpy(p, ITEM_key(it), it->nkey);
-      p += it->nkey;
-      p += make_ascii_get_suffix(p, it, return_cas, nbytes);
-      resp_add_iov(resp, resp->wbuf, p - resp->wbuf);
+        int nbytes = it->nbytes;
+        ;
+        nbytes = it->nbytes;
+        char *p = resp->wbuf;
+        memcpy(p, "VALUE ", 6);
+        p += 6;
+        memcpy(p, ITEM_key(it), it->nkey);
+        p += it->nkey;
+        p += make_ascii_get_suffix(p, it, return_cas, nbytes);
+        resp_add_iov(resp, resp->wbuf, p - resp->wbuf);
 
 #ifdef EXTSTORE
-      if (it->it_flags & ITEM_HDR) {
-          if (proxy_storage_get(t, it, resp, PROXY_STORAGE_GET) != 0) {
-              pthread_mutex_lock(&t->stats.mutex);
-              t->stats.get_oom_extstore++;
-              pthread_mutex_unlock(&t->stats.mutex);
+        if (it->it_flags & ITEM_HDR) {
+            if (proxy_storage_get(t, it, resp, PROXY_STORAGE_GET) != 0) {
+                pthread_mutex_lock(&t->stats.mutex);
+                t->stats.get_oom_extstore++;
+                pthread_mutex_unlock(&t->stats.mutex);
 
-              item_remove(it);
-              proxy_out_errstring(resp, PROXY_SERVER_ERROR, "out of memory writing get response");
-              return;
-          }
-      } else if ((it->it_flags & ITEM_CHUNKED) == 0) {
-          resp_add_iov(resp, ITEM_data(it), it->nbytes);
-      } else {
-          resp_add_chunked_iov(resp, it, it->nbytes);
-      }
+                item_remove(it);
+                proxy_out_errstring(resp, PROXY_SERVER_ERROR, "out of memory writing get response");
+                return;
+            }
+        } else if ((it->it_flags & ITEM_CHUNKED) == 0) {
+            resp_add_iov(resp, ITEM_data(it), it->nbytes);
+        } else {
+            resp_add_chunked_iov(resp, it, it->nbytes);
+        }
 #else
-      if ((it->it_flags & ITEM_CHUNKED) == 0) {
-          resp_add_iov(resp, ITEM_data(it), it->nbytes);
-      } else {
-          resp_add_chunked_iov(resp, it, it->nbytes);
-      }
+        if ((it->it_flags & ITEM_CHUNKED) == 0) {
+            resp_add_iov(resp, ITEM_data(it), it->nbytes);
+        } else {
+            resp_add_chunked_iov(resp, it, it->nbytes);
+        }
 #endif
 
         /* item_get() has incremented it->refcount for us */
@@ -307,7 +314,9 @@ static void process_get_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp,
     return;
 }
 
-static void process_update_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp, int comm, bool handle_cas) {
+static void process_update_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp, int comm,
+                               bool handle_cas)
+{
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     size_t nkey = pr->klen;
     client_flags_t flags;
@@ -327,8 +336,8 @@ static void process_update_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *re
     // tokens simply end with a space or carriage return/newline, so we either
     // need custom functions or validate harder that these calls won't bite us
     // later.
-    if (! (safe_strtoflags(&pr->request[pr->tokens[2]], &flags)
-           && safe_strtol(&pr->request[pr->tokens[3]], &exptime_int))) {
+    if (!(safe_strtoflags(&pr->request[pr->tokens[2]], &flags) &&
+          safe_strtol(&pr->request[pr->tokens[3]], &exptime_int))) {
         pout_string(resp, "CLIENT_ERROR bad command line format");
         return;
     }
@@ -353,7 +362,7 @@ static void process_update_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *re
 
     if (it == 0) {
         //enum store_item_type status;
-        if (! item_size_ok(nkey, flags, pr->vlen)) {
+        if (!item_size_ok(nkey, flags, pr->vlen)) {
             pout_string(resp, "SERVER_ERROR object too large for cache");
             //status = TOO_LARGE;
             pthread_mutex_lock(&t->stats.mutex);
@@ -396,29 +405,32 @@ static void process_update_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *re
         return;
     }
 
-    int ret = store_item(it, comm, t, NULL, NULL, (settings.use_cas) ? get_cas_id() : 0, CAS_NO_STALE);
+    int ret =
+        store_item(it, comm, t, NULL, NULL, (settings.use_cas) ? get_cas_id() : 0, CAS_NO_STALE);
     switch (ret) {
     case STORED:
-      pout_string(resp, "STORED");
-      break;
+        pout_string(resp, "STORED");
+        break;
     case EXISTS:
-      pout_string(resp, "EXISTS");
-      break;
+        pout_string(resp, "EXISTS");
+        break;
     case NOT_FOUND:
-      pout_string(resp, "NOT_FOUND");
-      break;
+        pout_string(resp, "NOT_FOUND");
+        break;
     case NOT_STORED:
-      pout_string(resp, "NOT_STORED");
-      break;
+        pout_string(resp, "NOT_STORED");
+        break;
     default:
-      pout_string(resp, "SERVER_ERROR Unhandled storage type.");
+        pout_string(resp, "SERVER_ERROR Unhandled storage type.");
     }
 
     // We don't need to hold a reference since the item was fully read.
     item_remove(it);
 }
 
-static void process_arithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp, const bool incr) {
+static void process_arithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp,
+                                   const bool incr)
+{
     char temp[INCR_MAX_STORAGE_LEN];
     uint64_t delta;
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
@@ -436,7 +448,7 @@ static void process_arithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp
         return;
     }
 
-    switch(add_delta(t, key, nkey, incr, delta, temp, NULL)) {
+    switch (add_delta(t, key, nkey, incr, delta, temp, NULL)) {
     case OK:
         pout_string(resp, temp);
         break;
@@ -462,7 +474,8 @@ static void process_arithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp
     }
 }
 
-static void process_delete_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp) {
+static void process_delete_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp)
+{
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     size_t nkey = pr->klen;
     item *it;
@@ -491,7 +504,7 @@ static void process_delete_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *re
         LOGGER_LOG(NULL, LOG_DELETIONS, LOGGER_DELETIONS, it, LOG_TYPE_DELETE);
         do_item_unlink(it, hv);
         STORAGE_delete(t->storage, it);
-        do_item_remove(it);      /* release our reference */
+        do_item_remove(it); /* release our reference */
         pout_string(resp, "DELETED");
     } else {
         pthread_mutex_lock(&t->stats.mutex);
@@ -503,7 +516,8 @@ static void process_delete_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *re
     item_unlock(hv);
 }
 
-static void process_touch_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp) {
+static void process_touch_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp)
+{
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     size_t nkey = pr->klen;
     int32_t exptime_int = 0;
@@ -545,52 +559,56 @@ static void process_touch_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *res
 /*** meta command handlers ***/
 
 // FIXME: macro or public interface, this is copypasted.
-static int _process_token_len(mcp_parser_t *pr, size_t token) {
-  const char *s = pr->request + pr->tokens[token];
-  const char *e = pr->request + pr->tokens[token+1];
-  // start of next token is after any space delimiters, so back those out.
-  while (*(e-1) == ' ') {
-      e--;
-  }
-  return e - s;
+static int _process_token_len(mcp_parser_t *pr, size_t token)
+{
+    const char *s = pr->request + pr->tokens[token];
+    const char *e = pr->request + pr->tokens[token + 1];
+    // start of next token is after any space delimiters, so back those out.
+    while (*(e - 1) == ' ') {
+        e--;
+    }
+    return e - s;
 }
 
-#define META_SPACE(p) { \
-    *p = ' '; \
-    p++; \
-}
+#define META_SPACE(p)                                                                              \
+    {                                                                                              \
+        *p = ' ';                                                                                  \
+        p++;                                                                                       \
+    }
 
-#define META_CHAR(p, c) { \
-    *p = ' '; \
-    *(p+1) = c; \
-    p += 2; \
-}
+#define META_CHAR(p, c)                                                                            \
+    {                                                                                              \
+        *p = ' ';                                                                                  \
+        *(p + 1) = c;                                                                              \
+        p += 2;                                                                                    \
+    }
 
 // FIXME: binary key support.
-#define META_KEY(p, key, nkey, bin) { \
-    META_CHAR(p, 'k'); \
-    memcpy(p, key, nkey); \
-    p += nkey; \
-}
+#define META_KEY(p, key, nkey, bin)                                                                \
+    {                                                                                              \
+        META_CHAR(p, 'k');                                                                         \
+        memcpy(p, key, nkey);                                                                      \
+        p += nkey;                                                                                 \
+    }
 
 #define MFLAG_MAX_OPT_LENGTH 20
 #define MFLAG_MAX_OPAQUE_LENGTH 32
 
 struct _meta_flags {
-    unsigned int has_error :1; // flipped if we found an error during parsing.
-    unsigned int no_update :1;
-    unsigned int locked :1;
-    unsigned int vivify :1;
-    unsigned int la :1;
-    unsigned int hit :1;
-    unsigned int value :1;
-    unsigned int set_stale :1;
-    unsigned int no_reply :1;
-    unsigned int has_cas :1;
-    unsigned int has_cas_in :1;
-    unsigned int new_ttl :1;
-    unsigned int key_binary:1;
-    unsigned int remove_val:1;
+    unsigned int has_error : 1; // flipped if we found an error during parsing.
+    unsigned int no_update : 1;
+    unsigned int locked : 1;
+    unsigned int vivify : 1;
+    unsigned int la : 1;
+    unsigned int hit : 1;
+    unsigned int value : 1;
+    unsigned int set_stale : 1;
+    unsigned int no_reply : 1;
+    unsigned int has_cas : 1;
+    unsigned int has_cas_in : 1;
+    unsigned int new_ttl : 1;
+    unsigned int key_binary : 1;
+    unsigned int remove_val : 1;
     char mode; // single character mode switch, common to ms/ma
     rel_time_t exptime;
     rel_time_t autoviv_exptime;
@@ -598,12 +616,13 @@ struct _meta_flags {
     client_flags_t client_flags;
     uint64_t req_cas_id;
     uint64_t cas_id_in; // client supplied next-CAS
-    uint64_t delta; // ma
-    uint64_t initial; // ma
+    uint64_t delta;     // ma
+    uint64_t initial;   // ma
 };
 
-static int _meta_flag_preparse(mcp_parser_t *pr, const size_t start,
-        struct _meta_flags *of, char **errstr) {
+static int _meta_flag_preparse(mcp_parser_t *pr, const size_t start, struct _meta_flags *of,
+                               char **errstr)
+{
     unsigned int i;
     //size_t ret;
     int32_t tmp_int;
@@ -618,11 +637,11 @@ static int _meta_flag_preparse(mcp_parser_t *pr, const size_t start,
         }
         seen[o] = 1;
         switch (o) {
-            // base64 decode the key in-place, as the binary should always be
-            // shorter and the conversion code buffers bytes.
-            // TODO: we need temporary space for the binary key decode since
-            // request should be const.
-            /*case 'b':
+        // base64 decode the key in-place, as the binary should always be
+        // shorter and the conversion code buffers bytes.
+        // TODO: we need temporary space for the binary key decode since
+        // request should be const.
+        /*case 'b':
                 ret = base64_decode((unsigned char *)tokens[KEY_TOKEN].value, tokens[KEY_TOKEN].length,
                             (unsigned char *)tokens[KEY_TOKEN].value, tokens[KEY_TOKEN].length);
                 if (ret == 0) {
@@ -633,125 +652,126 @@ static int _meta_flag_preparse(mcp_parser_t *pr, const size_t start,
                 tokens[KEY_TOKEN].length = ret;
                 of->key_binary = 1;
                 break;*/
-            /* Negative exptimes can underflow and end up immortal. realtime() will
+        /* Negative exptimes can underflow and end up immortal. realtime() will
                immediately expire values that are greater than REALTIME_MAXDELTA, but less
                than process_started, so lets aim for that. */
-            case 'N':
-                of->locked = 1;
-                of->vivify = 1;
-                if (!safe_strtol(&pr->request[pr->tokens[i]+1], &tmp_int)) {
-                    *errstr = "CLIENT_ERROR bad token in command line format";
-                    of->has_error = 1;
-                } else {
-                    of->autoviv_exptime = realtime(EXPTIME_TO_POSITIVE_TIME(tmp_int));
-                }
-                break;
-            case 'T':
-                of->locked = 1;
-                if (!safe_strtol(&pr->request[pr->tokens[i]+1], &tmp_int)) {
-                    *errstr = "CLIENT_ERROR bad token in command line format";
-                    of->has_error = 1;
-                } else {
-                    of->exptime = realtime(EXPTIME_TO_POSITIVE_TIME(tmp_int));
-                    of->new_ttl = true;
-                }
-                break;
-            case 'R':
-                of->locked = 1;
-                if (!safe_strtol(&pr->request[pr->tokens[i]+1], &tmp_int)) {
-                    *errstr = "CLIENT_ERROR bad token in command line format";
-                    of->has_error = 1;
-                } else {
-                    of->recache_time = realtime(EXPTIME_TO_POSITIVE_TIME(tmp_int));
-                }
-                break;
-            case 'l':
-                of->la = 1;
-                of->locked = 1; // need locked to delay LRU bump
-                break;
-            case 'O':
-            case 'P':
-            case 'L':
-                break;
-            case 'k': // known but no special handling
-            case 's':
-            case 't':
-            case 'c':
-            case 'f':
-                break;
-            case 'v':
-                of->value = 1;
-                break;
-            case 'h':
-                of->locked = 1; // need locked to delay LRU bump
-                break;
-            case 'u':
-                of->no_update = 1;
-                break;
-            case 'q':
-                of->no_reply = 1;
-                break;
-            case 'x':
-                of->remove_val = 1;
-                break;
-            // mset-related.
-            case 'F':
-                if (!safe_strtoflags(&pr->request[pr->tokens[i]+1], &of->client_flags)) {
-                    of->has_error = true;
-                }
-                break;
-            case 'C': // mset, mdelete, marithmetic
-                if (!safe_strtoull(&pr->request[pr->tokens[i]+1], &of->req_cas_id)) {
-                    *errstr = "CLIENT_ERROR bad token in command line format";
-                    of->has_error = true;
-                } else {
-                    of->has_cas = true;
-                }
-                break;
-            case 'E': // ms, md, ma
-                if (!safe_strtoull(&pr->request[pr->tokens[i]+1], &of->cas_id_in)) {
-                    *errstr = "CLIENT_ERROR bad token in command line format";
-                    of->has_error = true;
-                } else {
-                    of->has_cas_in = true;
-                }
-                break;
-            case 'M': // mset and marithmetic mode switch
-                // FIXME: this used to error if the token isn't a single byte.
-                // It probably should still?
-                of->mode = pr->request[pr->tokens[i]+1];
-                break;
-            case 'J': // marithmetic initial value
-                if (!safe_strtoull(&pr->request[pr->tokens[i]+1], &of->initial)) {
-                    *errstr = "CLIENT_ERROR invalid numeric initial value";
-                    of->has_error = 1;
-                }
-                break;
-            case 'D': // marithmetic delta value
-                if (!safe_strtoull(&pr->request[pr->tokens[i]+1], &of->delta)) {
-                    *errstr = "CLIENT_ERROR invalid numeric delta value";
-                    of->has_error = 1;
-                }
-                break;
-            case 'I':
-                of->set_stale = 1;
-                break;
-            default: // unknown flag, bail.
-                *errstr = "CLIENT_ERROR invalid flag";
-                return -1;
+        case 'N':
+            of->locked = 1;
+            of->vivify = 1;
+            if (!safe_strtol(&pr->request[pr->tokens[i] + 1], &tmp_int)) {
+                *errstr = "CLIENT_ERROR bad token in command line format";
+                of->has_error = 1;
+            } else {
+                of->autoviv_exptime = realtime(EXPTIME_TO_POSITIVE_TIME(tmp_int));
+            }
+            break;
+        case 'T':
+            of->locked = 1;
+            if (!safe_strtol(&pr->request[pr->tokens[i] + 1], &tmp_int)) {
+                *errstr = "CLIENT_ERROR bad token in command line format";
+                of->has_error = 1;
+            } else {
+                of->exptime = realtime(EXPTIME_TO_POSITIVE_TIME(tmp_int));
+                of->new_ttl = true;
+            }
+            break;
+        case 'R':
+            of->locked = 1;
+            if (!safe_strtol(&pr->request[pr->tokens[i] + 1], &tmp_int)) {
+                *errstr = "CLIENT_ERROR bad token in command line format";
+                of->has_error = 1;
+            } else {
+                of->recache_time = realtime(EXPTIME_TO_POSITIVE_TIME(tmp_int));
+            }
+            break;
+        case 'l':
+            of->la = 1;
+            of->locked = 1; // need locked to delay LRU bump
+            break;
+        case 'O':
+        case 'P':
+        case 'L':
+            break;
+        case 'k': // known but no special handling
+        case 's':
+        case 't':
+        case 'c':
+        case 'f':
+            break;
+        case 'v':
+            of->value = 1;
+            break;
+        case 'h':
+            of->locked = 1; // need locked to delay LRU bump
+            break;
+        case 'u':
+            of->no_update = 1;
+            break;
+        case 'q':
+            of->no_reply = 1;
+            break;
+        case 'x':
+            of->remove_val = 1;
+            break;
+        // mset-related.
+        case 'F':
+            if (!safe_strtoflags(&pr->request[pr->tokens[i] + 1], &of->client_flags)) {
+                of->has_error = true;
+            }
+            break;
+        case 'C': // mset, mdelete, marithmetic
+            if (!safe_strtoull(&pr->request[pr->tokens[i] + 1], &of->req_cas_id)) {
+                *errstr = "CLIENT_ERROR bad token in command line format";
+                of->has_error = true;
+            } else {
+                of->has_cas = true;
+            }
+            break;
+        case 'E': // ms, md, ma
+            if (!safe_strtoull(&pr->request[pr->tokens[i] + 1], &of->cas_id_in)) {
+                *errstr = "CLIENT_ERROR bad token in command line format";
+                of->has_error = true;
+            } else {
+                of->has_cas_in = true;
+            }
+            break;
+        case 'M': // mset and marithmetic mode switch
+            // FIXME: this used to error if the token isn't a single byte.
+            // It probably should still?
+            of->mode = pr->request[pr->tokens[i] + 1];
+            break;
+        case 'J': // marithmetic initial value
+            if (!safe_strtoull(&pr->request[pr->tokens[i] + 1], &of->initial)) {
+                *errstr = "CLIENT_ERROR invalid numeric initial value";
+                of->has_error = 1;
+            }
+            break;
+        case 'D': // marithmetic delta value
+            if (!safe_strtoull(&pr->request[pr->tokens[i] + 1], &of->delta)) {
+                *errstr = "CLIENT_ERROR invalid numeric delta value";
+                of->has_error = 1;
+            }
+            break;
+        case 'I':
+            of->set_stale = 1;
+            break;
+        default: // unknown flag, bail.
+            *errstr = "CLIENT_ERROR invalid flag";
+            return -1;
         }
     }
 
     return of->has_error ? -1 : 0;
 }
 
-static void process_mget_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp) {
+static void process_mget_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp)
+{
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     size_t nkey = pr->klen;
     item *it;
     unsigned int i = 0;
     struct _meta_flags of = {0}; // option bitflags.
-    uint32_t hv; // cached hash value for unlocking an item.
+    uint32_t hv;                 // cached hash value for unlocking an item.
     bool failed = false;
     bool item_created = false;
     bool won_token = false;
@@ -821,89 +841,87 @@ static void process_mget_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp
     if (it) {
         if (of.value) {
             memcpy(p, "VA ", 3);
-            p = itoa_u32(it->nbytes-2, p+3);
+            p = itoa_u32(it->nbytes - 2, p + 3);
         } else {
             memcpy(p, "HD", 2);
             p += 2;
         }
 
-        for (i = pr->keytoken+1; i < pr->ntokens; i++) {
+        for (i = pr->keytoken + 1; i < pr->ntokens; i++) {
             switch (pr->request[pr->tokens[i]]) {
-                case 'T':
-                    ttl_set = true;
-                    it->exptime = of.exptime;
-                    break;
-                case 'N':
-                    if (item_created) {
-                        it->exptime = of.autoviv_exptime;
-                        won_token = true;
-                    }
-                    break;
-                case 'R':
-                    // If we haven't autovivified and supplied token is less
-                    // than current TTL, mark a win.
-                    if ((it->it_flags & ITEM_TOKEN_SENT) == 0
-                            && !item_created
-                            && it->exptime != 0
-                            && it->exptime < of.recache_time) {
-                        won_token = true;
-                    }
-                    break;
-                case 's':
-                    META_CHAR(p, 's');
-                    p = itoa_u32(it->nbytes-2, p);
-                    break;
-                case 't':
-                    // TTL remaining as of this request.
-                    // needs to be relative because server clocks may not be in sync.
-                    META_CHAR(p, 't');
-                    if (it->exptime == 0) {
-                        *p = '-';
-                        *(p+1) = '1';
-                        p += 2;
-                    } else {
-                        p = itoa_u32(it->exptime - current_time, p);
-                    }
-                    break;
-                case 'c':
-                    META_CHAR(p, 'c');
-                    p = itoa_u64(ITEM_get_cas(it), p);
-                    break;
-                case 'f':
-                    META_CHAR(p, 'f');
-                    if (FLAGS_SIZE(it) == 0) {
-                        *p = '0';
-                        p++;
-                    } else {
-                        p = itoa_u64(*((client_flags_t *) ITEM_suffix(it)), p);
-                    }
-                    break;
-                case 'l':
-                    META_CHAR(p, 'l');
-                    p = itoa_u32(current_time - it->time, p);
-                    break;
-                case 'h':
-                    META_CHAR(p, 'h');
-                    if (it->it_flags & ITEM_FETCHED) {
-                        *p = '1';
-                    } else {
-                        *p = '0';
-                    }
+            case 'T':
+                ttl_set = true;
+                it->exptime = of.exptime;
+                break;
+            case 'N':
+                if (item_created) {
+                    it->exptime = of.autoviv_exptime;
+                    won_token = true;
+                }
+                break;
+            case 'R':
+                // If we haven't autovivified and supplied token is less
+                // than current TTL, mark a win.
+                if ((it->it_flags & ITEM_TOKEN_SENT) == 0 && !item_created && it->exptime != 0 &&
+                    it->exptime < of.recache_time) {
+                    won_token = true;
+                }
+                break;
+            case 's':
+                META_CHAR(p, 's');
+                p = itoa_u32(it->nbytes - 2, p);
+                break;
+            case 't':
+                // TTL remaining as of this request.
+                // needs to be relative because server clocks may not be in sync.
+                META_CHAR(p, 't');
+                if (it->exptime == 0) {
+                    *p = '-';
+                    *(p + 1) = '1';
+                    p += 2;
+                } else {
+                    p = itoa_u32(it->exptime - current_time, p);
+                }
+                break;
+            case 'c':
+                META_CHAR(p, 'c');
+                p = itoa_u64(ITEM_get_cas(it), p);
+                break;
+            case 'f':
+                META_CHAR(p, 'f');
+                if (FLAGS_SIZE(it) == 0) {
+                    *p = '0';
                     p++;
-                    break;
-                case 'O':
-                    tlen = _process_token_len(pr, i);
-                    if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
-                        errstr = "CLIENT_ERROR opaque token too long";
-                        goto error;
-                    }
-                    META_SPACE(p);
-                    memcpy(p, &pr->request[pr->tokens[i]], tlen);
-                    p += tlen;
-                    break;
-                case 'k':
-                    META_KEY(p, ITEM_key(it), it->nkey, (it->it_flags & ITEM_KEY_BINARY));
-                    break;
+                } else {
+                    p = itoa_u64(*((client_flags_t *)ITEM_suffix(it)), p);
+                }
+                break;
+            case 'l':
+                META_CHAR(p, 'l');
+                p = itoa_u32(current_time - it->time, p);
+                break;
+            case 'h':
+                META_CHAR(p, 'h');
+                if (it->it_flags & ITEM_FETCHED) {
+                    *p = '1';
+                } else {
+                    *p = '0';
+                }
+                p++;
+                break;
+            case 'O':
+                tlen = _process_token_len(pr, i);
+                if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
+                    errstr = "CLIENT_ERROR opaque token too long";
+                    goto error;
+                }
+                META_SPACE(p);
+                memcpy(p, &pr->request[pr->tokens[i]], tlen);
+                p += tlen;
+                break;
+            case 'k':
+                META_KEY(p, ITEM_key(it), it->nkey, (it->it_flags & ITEM_KEY_BINARY));
+                break;
             }
         }
 
@@ -929,8 +947,8 @@ static void process_mget_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp
         }
 
         *p = '\r';
-        *(p+1) = '\n';
-        *(p+2) = '\0';
+        *(p + 1) = '\n';
+        *(p + 2) = '\0';
         p += 2;
         // finally, chain in the buffer.
         resp_add_iov(resp, resp->wbuf, p - resp->wbuf);
@@ -1019,22 +1037,22 @@ static void process_mget_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp
             resp->skip = true;
         memcpy(p, "EN", 2);
         p += 2;
-        for (i = pr->keytoken+1; i < pr->ntokens; i++) {
+        for (i = pr->keytoken + 1; i < pr->ntokens; i++) {
             switch (pr->request[pr->tokens[i]]) {
-                // TODO: macro perhaps?
-                case 'O':
-                    tlen = _process_token_len(pr, i);
-                    if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
-                        errstr = "CLIENT_ERROR opaque token too long";
-                        goto error;
-                    }
-                    META_SPACE(p);
-                    memcpy(p, &pr->request[pr->tokens[i]], tlen);
-                    p += tlen;
-                    break;
-                case 'k':
-                    META_KEY(p, key, nkey, of.key_binary);
-                    break;
+            // TODO: macro perhaps?
+            case 'O':
+                tlen = _process_token_len(pr, i);
+                if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
+                    errstr = "CLIENT_ERROR opaque token too long";
+                    goto error;
+                }
+                META_SPACE(p);
+                memcpy(p, &pr->request[pr->tokens[i]], tlen);
+                p += tlen;
+                break;
+            case 'k':
+                META_KEY(p, key, nkey, of.key_binary);
+                break;
             }
         }
         resp->wbytes = p - resp->wbuf;
@@ -1053,7 +1071,8 @@ error:
     pout_errstring(resp, errstr);
 }
 
-static void process_mset_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp) {
+static void process_mset_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp)
+{
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     size_t nkey = pr->klen;
 
@@ -1062,7 +1081,7 @@ static void process_mset_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp
     short comm = NREAD_SET;
     struct _meta_flags of = {0}; // option bitflags.
     char *errstr = "CLIENT_ERROR bad command line format";
-    uint32_t hv; // cached hash value.
+    uint32_t hv;         // cached hash value.
     int vlen = pr->vlen; // value from data line.
     assert(t != NULL);
     char *p = resp->wbuf;
@@ -1091,36 +1110,36 @@ static void process_mset_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp
     rel_time_t exptime = of.exptime;
     // "mode switch" to alternative commands
     switch (of.mode) {
-        case 0:
-            break; // no mode supplied.
-        case 'E': // Add...
-            comm = NREAD_ADD;
-            break;
-        case 'A': // Append.
-            if (of.vivify) {
-                comm = NREAD_APPENDVIV;
-                exptime = of.autoviv_exptime;
-            } else {
-                comm = NREAD_APPEND;
-            }
-            break;
-        case 'P': // Prepend.
-            if (of.vivify) {
-                comm = NREAD_PREPENDVIV;
-                exptime = of.autoviv_exptime;
-            } else {
-                comm = NREAD_PREPEND;
-            }
-            break;
-        case 'R': // Replace.
-            comm = NREAD_REPLACE;
-            break;
-        case 'S': // Set. Default.
-            comm = NREAD_SET;
-            break;
-        default:
-            errstr = "CLIENT_ERROR invalid mode for ms M token";
-            goto error;
+    case 0:
+        break; // no mode supplied.
+    case 'E':  // Add...
+        comm = NREAD_ADD;
+        break;
+    case 'A': // Append.
+        if (of.vivify) {
+            comm = NREAD_APPENDVIV;
+            exptime = of.autoviv_exptime;
+        } else {
+            comm = NREAD_APPEND;
+        }
+        break;
+    case 'P': // Prepend.
+        if (of.vivify) {
+            comm = NREAD_PREPENDVIV;
+            exptime = of.autoviv_exptime;
+        } else {
+            comm = NREAD_PREPEND;
+        }
+        break;
+    case 'R': // Replace.
+        comm = NREAD_REPLACE;
+        break;
+    case 'S': // Set. Default.
+        comm = NREAD_SET;
+        break;
+    default:
+        errstr = "CLIENT_ERROR invalid mode for ms M token";
+        goto error;
     }
 
     // The item storage function doesn't exactly map to mset.
@@ -1135,7 +1154,7 @@ static void process_mset_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp
     it = item_alloc(key, nkey, of.client_flags, exptime, vlen);
 
     if (it == 0) {
-        if (! item_size_ok(nkey, of.client_flags, vlen)) {
+        if (!item_size_ok(nkey, of.client_flags, vlen)) {
             errstr = "SERVER_ERROR object too large for cache";
             pthread_mutex_lock(&t->stats.mutex);
             t->stats.store_too_large++;
@@ -1188,60 +1207,60 @@ static void process_mset_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp
 
     uint64_t cas = 0;
     int nbytes = 0;
-    int ret = store_item(it, comm, t, &nbytes, &cas, of.has_cas_in ? of.cas_id_in : get_cas_id(), set_stale);
+    int ret = store_item(it, comm, t, &nbytes, &cas, of.has_cas_in ? of.cas_id_in : get_cas_id(),
+                         set_stale);
     switch (ret) {
-        case STORED:
-          memcpy(p, "HD", 2);
-          // Only place noreply is used for meta cmds is a nominal response.
-          if (of.no_reply) {
-              resp->skip = true;
-          }
-          break;
-        case EXISTS:
-          memcpy(p, "EX", 2);
-          break;
-        case NOT_FOUND:
-          memcpy(p, "NF", 2);
-          break;
-        case NOT_STORED:
-          memcpy(p, "NS", 2);
-          break;
-        default:
-          pout_errstring(resp, "SERVER_ERROR Unhandled storage type.");
-          return;
-
+    case STORED:
+        memcpy(p, "HD", 2);
+        // Only place noreply is used for meta cmds is a nominal response.
+        if (of.no_reply) {
+            resp->skip = true;
+        }
+        break;
+    case EXISTS:
+        memcpy(p, "EX", 2);
+        break;
+    case NOT_FOUND:
+        memcpy(p, "NF", 2);
+        break;
+    case NOT_STORED:
+        memcpy(p, "NS", 2);
+        break;
+    default:
+        pout_errstring(resp, "SERVER_ERROR Unhandled storage type.");
+        return;
     }
     p += 2;
 
-    for (i = pr->keytoken+1; i < pr->ntokens; i++) {
+    for (i = pr->keytoken + 1; i < pr->ntokens; i++) {
         switch (pr->request[pr->tokens[i]]) {
-            case 'O':
-                tlen = _process_token_len(pr, i);
-                if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
-                    errstr = "CLIENT_ERROR opaque token too long";
-                    goto error;
-                }
-                META_SPACE(p);
-                memcpy(p, &pr->request[pr->tokens[i]], tlen);
-                p += tlen;
-                break;
-            case 'k':
-                META_KEY(p, ITEM_key(it), it->nkey, (it->it_flags & ITEM_KEY_BINARY));
-                break;
-            case 'c':
-                META_CHAR(p, 'c');
-                p = itoa_u64(cas, p);
-                break;
-            case 's':
-                // Get final item size, ie from append/prepend
-                META_CHAR(p, 's');
-                // If the size changed during append/prepend
-                if (nbytes != 0) {
-                    p = itoa_u32(nbytes-2, p);
-                } else {
-                    p = itoa_u32(it->nbytes-2, p);
-                }
-                break;
+        case 'O':
+            tlen = _process_token_len(pr, i);
+            if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
+                errstr = "CLIENT_ERROR opaque token too long";
+                goto error;
+            }
+            META_SPACE(p);
+            memcpy(p, &pr->request[pr->tokens[i]], tlen);
+            p += tlen;
+            break;
+        case 'k':
+            META_KEY(p, ITEM_key(it), it->nkey, (it->it_flags & ITEM_KEY_BINARY));
+            break;
+        case 'c':
+            META_CHAR(p, 'c');
+            p = itoa_u64(cas, p);
+            break;
+        case 's':
+            // Get final item size, ie from append/prepend
+            META_CHAR(p, 's');
+            // If the size changed during append/prepend
+            if (nbytes != 0) {
+                p = itoa_u32(nbytes - 2, p);
+            } else {
+                p = itoa_u32(it->nbytes - 2, p);
+            }
+            break;
         }
     }
 
@@ -1263,7 +1282,8 @@ error:
     pout_errstring(resp, errstr);
 }
 
-static void process_mdelete_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp) {
+static void process_mdelete_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp)
+{
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     size_t nkey = pr->klen;
     item *it = NULL;
@@ -1297,22 +1317,22 @@ static void process_mdelete_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *r
         return;
     }
 
-    for (i = pr->keytoken+1; i < pr->ntokens; i++) {
+    for (i = pr->keytoken + 1; i < pr->ntokens; i++) {
         switch (pr->request[pr->tokens[i]]) {
-            // TODO: macro perhaps?
-            case 'O':
-                tlen = _process_token_len(pr, i);
-                if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
-                    errstr = "CLIENT_ERROR opaque token too long";
-                    goto error;
-                }
-                META_SPACE(p);
-                memcpy(p, &pr->request[pr->tokens[i]], tlen);
-                p += tlen;
-                break;
-            case 'k':
-                META_KEY(p, key, nkey, of.key_binary);
-                break;
+        // TODO: macro perhaps?
+        case 'O':
+            tlen = _process_token_len(pr, i);
+            if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
+                errstr = "CLIENT_ERROR opaque token too long";
+                goto error;
+            }
+            META_SPACE(p);
+            memcpy(p, &pr->request[pr->tokens[i]], tlen);
+            p += tlen;
+            break;
+        case 'k':
+            META_KEY(p, key, nkey, of.key_binary);
+            break;
         }
     }
 
@@ -1334,7 +1354,7 @@ static void process_mdelete_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *r
             if (new_it != NULL) {
                 memcpy(ITEM_data(new_it), "\r\n", 2);
                 if (do_store_item(new_it, NREAD_SET, t, hv, NULL, NULL,
-                            of.has_cas_in ? of.cas_id_in : ITEM_get_cas(it), CAS_NO_STALE)) {
+                                  of.has_cas_in ? of.cas_id_in : ITEM_get_cas(it), CAS_NO_STALE)) {
                     do_item_remove(it);
                     it = new_it;
                 } else {
@@ -1408,7 +1428,8 @@ error:
     pout_errstring(resp, errstr);
 }
 
-static void process_marithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp) {
+static void process_marithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_resp *resp)
+{
     const char *key = &pr->request[pr->tokens[pr->keytoken]];
     size_t nkey = pr->klen;
     int i;
@@ -1421,7 +1442,7 @@ static void process_marithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_res
 
     // If no argument supplied, incr or decr by one.
     of.delta = 1;
-    of.initial = 0; // redundant, for clarity.
+    of.initial = 0;   // redundant, for clarity.
     bool incr = true; // default mode is to increment.
     bool locked = false;
     uint32_t hv = 0;
@@ -1450,20 +1471,20 @@ static void process_marithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_res
 
     // "mode switch" to alternative commands
     switch (of.mode) {
-        case 0: // no switch supplied.
-            break;
-        case 'I': // Incr (default)
-        case '+':
-            incr = true;
-            break;
-        case 'D': // Decr.
-        case '-':
-            incr = false;
-            break;
-        default:
-            errstr = "CLIENT_ERROR invalid mode for ma M token";
-            goto error;
-            break;
+    case 0: // no switch supplied.
+        break;
+    case 'I': // Incr (default)
+    case '+':
+        incr = true;
+        break;
+    case 'D': // Decr.
+    case '-':
+        incr = false;
+        break;
+    default:
+        errstr = "CLIENT_ERROR invalid mode for ma M token";
+        goto error;
+        break;
     }
 
     // take hash value and manually lock item... hold lock during store phase
@@ -1477,7 +1498,7 @@ static void process_marithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_res
     // than adding even more parameters to do_add_delta.
     bool item_created = false;
     uint64_t cas = 0;
-    switch(do_add_delta(t, key, nkey, incr, of.delta, tmpbuf, &of.req_cas_id, hv, &it)) {
+    switch (do_add_delta(t, key, nkey, incr, of.delta, tmpbuf, &of.req_cas_id, hv, &it)) {
     case OK:
         //if (c->noreply)
         //    resp->skip = true;
@@ -1502,12 +1523,12 @@ static void process_marithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_res
             itoa_u64(of.initial, tmpbuf);
             int vlen = strlen(tmpbuf);
 
-            it = item_alloc(key, nkey, 0, 0, vlen+2);
+            it = item_alloc(key, nkey, 0, 0, vlen + 2);
             if (it != NULL) {
                 memcpy(ITEM_data(it), tmpbuf, vlen);
                 memcpy(ITEM_data(it) + vlen, "\r\n", 2);
                 if (do_store_item(it, NREAD_ADD, t, hv, NULL, &cas,
-                            of.has_cas_in ? of.cas_id_in : get_cas_id(), CAS_NO_STALE)) {
+                                  of.has_cas_in ? of.cas_id_in : get_cas_id(), CAS_NO_STALE)) {
                     item_created = true;
                 } else {
                     // Not sure how we can get here if we're holding the lock.
@@ -1544,55 +1565,55 @@ static void process_marithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_res
         size_t vlen = strlen(tmpbuf);
         if (of.value) {
             memcpy(p, "VA ", 3);
-            p = itoa_u32(vlen, p+3);
+            p = itoa_u32(vlen, p + 3);
         } else {
             memcpy(p, "HD", 2);
             p += 2;
         }
 
-        for (i = pr->keytoken+1; i < pr->ntokens; i++) {
+        for (i = pr->keytoken + 1; i < pr->ntokens; i++) {
             switch (pr->request[pr->tokens[i]]) {
-                case 'c':
-                    META_CHAR(p, 'c');
-                    p = itoa_u64(cas, p);
-                    break;
-                case 't':
-                    META_CHAR(p, 't');
-                    if (it->exptime == 0) {
-                        *p = '-';
-                        *(p+1) = '1';
-                        p += 2;
-                    } else {
-                        p = itoa_u32(it->exptime - current_time, p);
-                    }
-                    break;
-                case 'T':
-                    it->exptime = of.exptime;
-                    break;
-                case 'N':
-                    if (item_created) {
-                        it->exptime = of.autoviv_exptime;
-                    }
-                    break;
-                case 'O':
-                    tlen = _process_token_len(pr, i);
-                    if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
-                        errstr = "CLIENT_ERROR opaque token too long";
-                        goto error;
-                    }
-                    META_SPACE(p);
-                    memcpy(p, &pr->request[pr->tokens[i]], tlen);
-                    p += tlen;
-                    break;
-                case 'k':
-                    META_KEY(p, key, nkey, of.key_binary);
-                    break;
+            case 'c':
+                META_CHAR(p, 'c');
+                p = itoa_u64(cas, p);
+                break;
+            case 't':
+                META_CHAR(p, 't');
+                if (it->exptime == 0) {
+                    *p = '-';
+                    *(p + 1) = '1';
+                    p += 2;
+                } else {
+                    p = itoa_u32(it->exptime - current_time, p);
+                }
+                break;
+            case 'T':
+                it->exptime = of.exptime;
+                break;
+            case 'N':
+                if (item_created) {
+                    it->exptime = of.autoviv_exptime;
+                }
+                break;
+            case 'O':
+                tlen = _process_token_len(pr, i);
+                if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
+                    errstr = "CLIENT_ERROR opaque token too long";
+                    goto error;
+                }
+                META_SPACE(p);
+                memcpy(p, &pr->request[pr->tokens[i]], tlen);
+                p += tlen;
+                break;
+            case 'k':
+                META_KEY(p, key, nkey, of.key_binary);
+                break;
             }
         }
 
         if (of.value) {
             *p = '\r';
-            *(p+1) = '\n';
+            *(p + 1) = '\n';
             p += 2;
             memcpy(p, tmpbuf, vlen);
             p += vlen;
@@ -1601,21 +1622,21 @@ static void process_marithmetic_cmd(LIBEVENT_THREAD *t, mcp_parser_t *pr, mc_res
         do_item_remove(it);
     } else {
         // No item to handle. still need to return opaque/key tokens
-        for (i = pr->keytoken+1; i < pr->ntokens; i++) {
+        for (i = pr->keytoken + 1; i < pr->ntokens; i++) {
             switch (pr->request[pr->tokens[i]]) {
-                case 'O':
-                    tlen = _process_token_len(pr, i);
-                    if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
-                        errstr = "CLIENT_ERROR opaque token too long";
-                        goto error;
-                    }
-                    META_SPACE(p);
-                    memcpy(p, &pr->request[pr->tokens[i]], tlen);
-                    p += tlen;
-                    break;
-                case 'k':
-                    META_KEY(p, key, nkey, of.key_binary);
-                    break;
+            case 'O':
+                tlen = _process_token_len(pr, i);
+                if (tlen > MFLAG_MAX_OPAQUE_LENGTH) {
+                    errstr = "CLIENT_ERROR opaque token too long";
+                    goto error;
+                }
+                META_SPACE(p);
+                memcpy(p, &pr->request[pr->tokens[i]], tlen);
+                p += tlen;
+                break;
+            case 'k':
+                META_KEY(p, key, nkey, of.key_binary);
+                break;
             }
         }
     }
@@ -1637,68 +1658,70 @@ error:
 
 /*** Lua and internal handler ***/
 
-static inline int _mcplib_internal_run(LIBEVENT_THREAD *t, mcp_request_t *rq, mcp_resp_t *r, mc_resp *resp) {
+static inline int _mcplib_internal_run(LIBEVENT_THREAD *t, mcp_request_t *rq, mcp_resp_t *r,
+                                       mc_resp *resp)
+{
     mcp_parser_t *pr = &rq->pr;
 
     // TODO: meta no-op isn't handled here. haven't decided how yet.
     switch (rq->pr.command) {
-        case CMD_MG:
-            process_mget_cmd(t, pr, resp);
-            break;
-        case CMD_MS:
-            process_mset_cmd(t, pr, resp);
-            break;
-        case CMD_MD:
-            process_mdelete_cmd(t, pr, resp);
-            break;
-        case CMD_MA:
-            process_marithmetic_cmd(t, pr, resp);
-            break;
-        case CMD_GET:
-            process_get_cmd(t, pr, resp, _NO_CAS, _NO_TOUCH);
-            break;
-        case CMD_GETS:
-            process_get_cmd(t, pr, resp, _DO_CAS, _NO_TOUCH);
-            break;
-        case CMD_GAT:
-            process_get_cmd(t, pr, resp, _NO_CAS, _DO_TOUCH);
-            break;
-        case CMD_GATS:
-            process_get_cmd(t, pr, resp, _DO_CAS, _DO_TOUCH);
-            break;
-        case CMD_SET:
-            process_update_cmd(t, pr, resp, NREAD_SET, _NO_CAS);
-            break;
-        case CMD_ADD:
-            process_update_cmd(t, pr, resp, NREAD_ADD, _NO_CAS);
-            break;
-        case CMD_APPEND:
-            process_update_cmd(t, pr, resp, NREAD_APPEND, _NO_CAS);
-            break;
-        case CMD_PREPEND:
-            process_update_cmd(t, pr, resp, NREAD_PREPEND, _NO_CAS);
-            break;
-        case CMD_CAS:
-            process_update_cmd(t, pr, resp, NREAD_CAS, _DO_CAS);
-            break;
-        case CMD_REPLACE:
-            process_update_cmd(t, pr, resp, NREAD_REPLACE, _DO_CAS);
-            break;
-        case CMD_INCR:
-            process_arithmetic_cmd(t, pr, resp, true);
-            break;
-        case CMD_DECR:
-            process_arithmetic_cmd(t, pr, resp, false);
-            break;
-        case CMD_DELETE:
-            process_delete_cmd(t, pr, resp);
-            break;
-        case CMD_TOUCH:
-            process_touch_cmd(t, pr, resp);
-            break;
-        default:
-            resp_free(t, resp);
-            return -1;
+    case CMD_MG:
+        process_mget_cmd(t, pr, resp);
+        break;
+    case CMD_MS:
+        process_mset_cmd(t, pr, resp);
+        break;
+    case CMD_MD:
+        process_mdelete_cmd(t, pr, resp);
+        break;
+    case CMD_MA:
+        process_marithmetic_cmd(t, pr, resp);
+        break;
+    case CMD_GET:
+        process_get_cmd(t, pr, resp, _NO_CAS, _NO_TOUCH);
+        break;
+    case CMD_GETS:
+        process_get_cmd(t, pr, resp, _DO_CAS, _NO_TOUCH);
+        break;
+    case CMD_GAT:
+        process_get_cmd(t, pr, resp, _NO_CAS, _DO_TOUCH);
+        break;
+    case CMD_GATS:
+        process_get_cmd(t, pr, resp, _DO_CAS, _DO_TOUCH);
+        break;
+    case CMD_SET:
+        process_update_cmd(t, pr, resp, NREAD_SET, _NO_CAS);
+        break;
+    case CMD_ADD:
+        process_update_cmd(t, pr, resp, NREAD_ADD, _NO_CAS);
+        break;
+    case CMD_APPEND:
+        process_update_cmd(t, pr, resp, NREAD_APPEND, _NO_CAS);
+        break;
+    case CMD_PREPEND:
+        process_update_cmd(t, pr, resp, NREAD_PREPEND, _NO_CAS);
+        break;
+    case CMD_CAS:
+        process_update_cmd(t, pr, resp, NREAD_CAS, _DO_CAS);
+        break;
+    case CMD_REPLACE:
+        process_update_cmd(t, pr, resp, NREAD_REPLACE, _DO_CAS);
+        break;
+    case CMD_INCR:
+        process_arithmetic_cmd(t, pr, resp, true);
+        break;
+    case CMD_DECR:
+        process_arithmetic_cmd(t, pr, resp, false);
+        break;
+    case CMD_DELETE:
+        process_delete_cmd(t, pr, resp);
+        break;
+    case CMD_TOUCH:
+        process_touch_cmd(t, pr, resp);
+        break;
+    default:
+        resp_free(t, resp);
+        return -1;
     }
 
     // TODO: I'd like to shortcut the parsing here, but if we want the resp
@@ -1728,7 +1751,8 @@ static inline int _mcplib_internal_run(LIBEVENT_THREAD *t, mcp_request_t *rq, mc
     return 0;
 }
 
-int mcplib_internal(lua_State *L) {
+int mcplib_internal(lua_State *L)
+{
     luaL_checkudata(L, 1, "mcp.request");
     mcp_resp_t *r = lua_newuserdatauv(L, sizeof(mcp_resp_t), 0);
     memset(r, 0, sizeof(mcp_resp_t));
@@ -1740,7 +1764,8 @@ int mcplib_internal(lua_State *L) {
 }
 
 // V2 API internal handling.
-void *mcp_rcontext_internal(mcp_rcontext_t *rctx, mcp_request_t *rq, mcp_resp_t *r) {
+void *mcp_rcontext_internal(mcp_rcontext_t *rctx, mcp_request_t *rq, mcp_resp_t *r)
+{
     LIBEVENT_THREAD *t = rctx->fgen->thread;
     mc_resp *resp = resp_start_unlinked(rctx->c);
     if (resp == NULL) {
@@ -1758,7 +1783,8 @@ void *mcp_rcontext_internal(mcp_rcontext_t *rctx, mcp_request_t *rq, mcp_resp_t 
 // we're pretending to be p_c_ascii(), but reusing our already tokenized code.
 // the text parser should eventually move to the new tokenizer and we can
 // merge all of this code together.
-int mcplib_internal_run(mcp_rcontext_t *rctx) {
+int mcplib_internal_run(mcp_rcontext_t *rctx)
+{
     lua_State *L = rctx->Lc;
     mcp_request_t *rq = luaL_checkudata(L, 1, "mcp.request");
     mcp_resp_t *r = luaL_checkudata(L, 2, "mcp.response");

@@ -13,12 +13,14 @@ static char prefix_delimiter;
 static int num_prefixes = 0;
 static int total_prefix_size = 0;
 
-void stats_prefix_init(char delimiter) {
+void stats_prefix_init(char delimiter)
+{
     prefix_delimiter = delimiter;
     memset(prefix_stats, 0, sizeof(prefix_stats));
 }
 
-void stats_prefix_clear(void) {
+void stats_prefix_clear(void)
+{
     int i;
 
     for (i = 0; i < PREFIX_HASH_SIZE; i++) {
@@ -34,7 +36,8 @@ void stats_prefix_clear(void) {
     total_prefix_size = 0;
 }
 
-PREFIX_STATS *stats_prefix_find(const char *key, const size_t nkey) {
+PREFIX_STATS *stats_prefix_find(const char *key, const size_t nkey)
+{
     PREFIX_STATS *pfs;
     uint32_t hashval;
     size_t length;
@@ -74,7 +77,7 @@ PREFIX_STATS *stats_prefix_find(const char *key, const size_t nkey) {
     }
 
     strncpy(pfs->prefix, key, length);
-    pfs->prefix[length] = '\0';      /* because strncpy() sucks */
+    pfs->prefix[length] = '\0'; /* because strncpy() sucks */
     pfs->prefix_len = length;
 
     pfs->next = prefix_stats[hashval];
@@ -86,7 +89,8 @@ PREFIX_STATS *stats_prefix_find(const char *key, const size_t nkey) {
     return pfs;
 }
 
-void stats_prefix_record_get(const char *key, const size_t nkey, const bool is_hit) {
+void stats_prefix_record_get(const char *key, const size_t nkey, const bool is_hit)
+{
     PREFIX_STATS *pfs;
 
     STATS_LOCK();
@@ -100,7 +104,8 @@ void stats_prefix_record_get(const char *key, const size_t nkey, const bool is_h
     STATS_UNLOCK();
 }
 
-void stats_prefix_record_delete(const char *key, const size_t nkey) {
+void stats_prefix_record_delete(const char *key, const size_t nkey)
+{
     PREFIX_STATS *pfs;
 
     STATS_LOCK();
@@ -111,7 +116,8 @@ void stats_prefix_record_delete(const char *key, const size_t nkey) {
     STATS_UNLOCK();
 }
 
-void stats_prefix_record_set(const char *key, const size_t nkey) {
+void stats_prefix_record_set(const char *key, const size_t nkey)
+{
     PREFIX_STATS *pfs;
 
     STATS_LOCK();
@@ -122,7 +128,8 @@ void stats_prefix_record_set(const char *key, const size_t nkey) {
     STATS_UNLOCK();
 }
 
-char *stats_prefix_dump(int *length) {
+char *stats_prefix_dump(int *length)
+{
     const char *format = "PREFIX %s get %llu hit %llu set %llu del %llu\r\n";
     PREFIX_STATS *pfs;
     char *buf;
@@ -140,8 +147,8 @@ char *stats_prefix_dump(int *length) {
     STATS_LOCK();
     size = strlen(format) + total_prefix_size +
            num_prefixes * (strlen(format) - 2 /* %s */
-                           + 4 * (20 - 4)) /* %llu replaced by 20-digit num */
-                           + sizeof("END\r\n");
+                           + 4 * (20 - 4))    /* %llu replaced by 20-digit num */
+           + sizeof("END\r\n");
     buf = malloc(size);
     if (NULL == buf) {
         perror("Can't allocate stats response: malloc");
@@ -152,9 +159,8 @@ char *stats_prefix_dump(int *length) {
     pos = 0;
     for (i = 0; i < PREFIX_HASH_SIZE; i++) {
         for (pfs = prefix_stats[i]; NULL != pfs; pfs = pfs->next) {
-            written = snprintf(buf + pos, size-pos, format,
-                           pfs->prefix, pfs->num_gets, pfs->num_hits,
-                           pfs->num_sets, pfs->num_deletes);
+            written = snprintf(buf + pos, size - pos, format, pfs->prefix, pfs->num_gets,
+                               pfs->num_hits, pfs->num_sets, pfs->num_deletes);
             pos += written;
 #ifndef NDEBUG
             total_written += written;

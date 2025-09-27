@@ -11,10 +11,12 @@
 static char *kill_msg;
 // Make sure to preserve the ??? position in the string, or correct the offsets
 // in the syssig handler.
-#define KILL_MSG_STR "Seccomp policy failure. Caught syscall ???. This is " \
+#define KILL_MSG_STR                                                                               \
+    "Seccomp policy failure. Caught syscall ???. This is "                                         \
     "either an exploit attempt, or your system is not supported yet.\n"
 
-static void handle_syssig(int signum, siginfo_t *si, void *thread_context) {
+static void handle_syssig(int signum, siginfo_t *si, void *thread_context)
+{
 #if defined(si_syscall)
     int syscall_no = si->si_syscall;
 #else
@@ -47,9 +49,10 @@ static const struct sigaction act = {
     .sa_flags = SA_SIGINFO,
 };
 
-void setup_privilege_violations_handler(void) {
-    kill_msg = malloc(strlen(KILL_MSG_STR)+1);
-    strncpy(kill_msg, KILL_MSG_STR, strlen(KILL_MSG_STR)+1);
+void setup_privilege_violations_handler(void)
+{
+    kill_msg = malloc(strlen(KILL_MSG_STR) + 1);
+    strncpy(kill_msg, KILL_MSG_STR, strlen(KILL_MSG_STR) + 1);
 
     sigaction(SIGSYS, &act, NULL);
 }
@@ -57,7 +60,8 @@ void setup_privilege_violations_handler(void) {
 // If anything crosses the policy, kill the process.
 #define DENY_ACTION SCMP_ACT_TRAP
 
-void drop_privileges(void) {
+void drop_privileges(void)
+{
     scmp_filter_ctx ctx = seccomp_init(DENY_ACTION);
     if (ctx == NULL) {
         return;
@@ -84,7 +88,8 @@ void drop_privileges(void) {
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(exit), 0);
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(exit_group), 0);
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(brk), 0);
-    rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(ioctl), 1, SCMP_A1(SCMP_CMP_EQ, TIOCGWINSZ));
+    rc |=
+        seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(ioctl), 1, SCMP_A1(SCMP_CMP_EQ, TIOCGWINSZ));
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(ioctl), 1, SCMP_A1(SCMP_CMP_EQ, TCGETS));
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(msync), 0);
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(umask), 0);
@@ -127,7 +132,8 @@ fail:
     exit(EXIT_FAILURE);
 }
 
-void drop_worker_privileges(void) {
+void drop_worker_privileges(void)
+{
     scmp_filter_ctx ctx = seccomp_init(DENY_ACTION);
     if (ctx == NULL) {
         return;
@@ -155,7 +161,8 @@ void drop_worker_privileges(void) {
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(munmap), 0);
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(recvfrom), 0);
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(brk), 0);
-    rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(ioctl), 1, SCMP_A1(SCMP_CMP_EQ, TIOCGWINSZ));
+    rc |=
+        seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(ioctl), 1, SCMP_A1(SCMP_CMP_EQ, TIOCGWINSZ));
     rc |= seccomp_rule_add(ctx, SCMP_ACT_ALLOW, SCMP_SYS(msync), 0);
 
     // for spawning the LRU crawler

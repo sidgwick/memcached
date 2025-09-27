@@ -39,43 +39,46 @@ struct slab_rebalance {
 struct slab_rebal_thread {
     bool run_thread;
     bool allow_evictions; // global pool empty or manual page move
-    void *storage; // extstore instance.
-    item *new_it; // memory for swapping out valid items.
+    void *storage;        // extstore instance.
+    item *new_it;         // memory for swapping out valid items.
     // TODO: logger instance.
     pthread_mutex_t lock;
     pthread_cond_t cond;
     pthread_t tid;
     logger *l;
-    unsigned int am_version; // re-generate am object if version changes
-    struct timespec am_last; // last time automover algo ran
+    unsigned int am_version;  // re-generate am object if version changes
+    struct timespec am_last;  // last time automover algo ran
     slab_automove_reg_t *sam; // active algorithm module
-    void *active_am; // automover memory
+    void *active_am;          // automover memory
     struct slab_rebalance rebal;
 };
 
 enum move_status {
-    MOVE_PASS=0, MOVE_FROM_SLAB, MOVE_FROM_LRU, MOVE_BUSY,
-    MOVE_BUSY_UPLOADING, MOVE_BUSY_ACTIVE, MOVE_BUSY_FLOATING, MOVE_LOCKED
+    MOVE_PASS = 0,
+    MOVE_FROM_SLAB,
+    MOVE_FROM_LRU,
+    MOVE_BUSY,
+    MOVE_BUSY_UPLOADING,
+    MOVE_BUSY_ACTIVE,
+    MOVE_BUSY_FLOATING,
+    MOVE_LOCKED
 };
 
 static slab_automove_reg_t slab_automove_default = {
-    .init = slab_automove_init,
-    .free = slab_automove_free,
-    .run = slab_automove_run
-};
+    .init = slab_automove_init, .free = slab_automove_free, .run = slab_automove_run};
 #ifdef EXTSTORE
-static slab_automove_reg_t slab_automove_extstore = {
-    .init = slab_automove_extstore_init,
-    .free = slab_automove_extstore_free,
-    .run = slab_automove_extstore_run
-};
+static slab_automove_reg_t slab_automove_extstore = {.init = slab_automove_extstore_init,
+                                                     .free = slab_automove_extstore_free,
+                                                     .run = slab_automove_extstore_run};
 #endif
 
 // the sleep inbetween loops is short, so 1000 loops is < 1s
 #define SLAB_MOVE_MAX_LOOPS 5000
-static enum reassign_result_type do_slabs_reassign(struct slab_rebal_thread *t, int src, int dst, int flags);
+static enum reassign_result_type do_slabs_reassign(struct slab_rebal_thread *t, int src, int dst,
+                                                   int flags);
 
-static int slab_rebalance_start(struct slab_rebal_thread *t) {
+static int slab_rebalance_start(struct slab_rebal_thread *t)
+{
     uint32_t size;
     uint32_t perslab;
     bool mem_limit_reached;
@@ -97,7 +100,7 @@ static int slab_rebalance_start(struct slab_rebal_thread *t) {
     void *page = slabs_peek_page(t->rebal.s_clsid, &size, &perslab);
 
     // Bit-vector to keep track of completed chunks
-    t->rebal.completed = (uint8_t*)calloc(perslab,sizeof(uint8_t));
+    t->rebal.completed = (uint8_t *)calloc(perslab, sizeof(uint8_t));
     if (!t->rebal.completed) {
         return -1;
     }
@@ -106,9 +109,9 @@ static int slab_rebalance_start(struct slab_rebal_thread *t) {
      * contain the oldest items
      */
     t->rebal.slab_start = t->rebal.slab_pos = page;
-    t->rebal.slab_end   = (char *)page + (size * perslab);
-    t->rebal.done       = 0;
-    t->rebal.cls_size   = size;
+    t->rebal.slab_end = (char *)page + (size * perslab);
+    t->rebal.done = 0;
+    t->rebal.cls_size = size;
     // Don't need to do chunk move work if page is in global pool.
     if (t->rebal.s_clsid == SLAB_GLOBAL_PAGE_POOL) {
         t->rebal.done = 1;
@@ -123,7 +126,8 @@ static int slab_rebalance_start(struct slab_rebal_thread *t) {
     return 0;
 }
 
-static void *slab_rebalance_alloc(struct slab_rebal_thread *t, unsigned int id) {
+static void *slab_rebalance_alloc(struct slab_rebal_thread *t, unsigned int id)
+{
     item *new_it = NULL;
 
     // We will either wipe the whole page if unused, or run out of memory in
@@ -134,13 +138,12 @@ static void *slab_rebalance_alloc(struct slab_rebal_thread *t, unsigned int id) 
             break;
         }
         /* check that memory isn't within the range to clear */
-        if ((void *)new_it >= t->rebal.slab_start
-            && (void *)new_it < t->rebal.slab_end) {
+        if ((void *)new_it >= t->rebal.slab_start && (void *)new_it < t->rebal.slab_end) {
             /* Pulled something we intend to free. Mark it as freed since
              * we've already done the work of unlinking it from the freelist.
              */
             new_it->refcount = 0;
-            new_it->it_flags = ITEM_SLABBED|ITEM_FETCHED;
+            new_it->it_flags = ITEM_SLABBED | ITEM_FETCHED;
 #ifdef DEBUG_SLAB_MOVER
             memcpy(ITEM_key(new_it), "deadbeef", 8);
 #endif
@@ -154,7 +157,8 @@ static void *slab_rebalance_alloc(struct slab_rebal_thread *t, unsigned int id) 
 }
 
 // To call move, we first need a free chunk of memory.
-static void slab_rebalance_prep(struct slab_rebal_thread *t) {
+static void slab_rebalance_prep(struct slab_rebal_thread *t)
+{
     unsigned int s_clsid = t->rebal.s_clsid;
     if (t->new_it) {
         // move didn't use the memory from the last loop.
@@ -211,14 +215,15 @@ struct _locked_st {
 
 // called while slabs lock is held so we can safely inspect a chunk of memory
 // and do an inverted item lock.
-static int _slabs_locked_cb(void *arg) {
+static int _slabs_locked_cb(void *arg)
+{
     struct _locked_st *a = arg;
     int status = MOVE_PASS;
     item *it = a->it;
 
     if (it->it_flags & ITEM_CHUNK) {
         /* This chunk is a chained part of a larger item. */
-        a->ch = (item_chunk *) it;
+        a->ch = (item_chunk *)it;
         /* Instead, we use the head chunk to find the item and effectively
          * lock the entire structure. If a chunk has ITEM_CHUNK flag, its
          * head cannot be slabbed, so the normal routine is safe. */
@@ -232,7 +237,7 @@ static int _slabs_locked_cb(void *arg) {
     // TODO: bad failure mode if MOVE_PASS and we decide to skip later
     // but the item is actually alive for whatever reason.
     // default to MOVE_BUSY and set MOVE_PASS explicitly if the item is S|F?
-    if (it->it_flags != (ITEM_SLABBED|ITEM_FETCHED)) {
+    if (it->it_flags != (ITEM_SLABBED | ITEM_FETCHED)) {
         int refcount = 0;
 
         /* ITEM_SLABBED can only be added/removed under the slabs_lock */
@@ -282,7 +287,8 @@ static int _slabs_locked_cb(void *arg) {
     return status;
 }
 
-static void slab_rebalance_rescue(struct slab_rebal_thread *t, struct _locked_st *a) {
+static void slab_rebalance_rescue(struct slab_rebal_thread *t, struct _locked_st *a)
+{
     int cls_size = t->rebal.cls_size;
     item *it = a->it;
     item_chunk *ch = a->ch;
@@ -301,7 +307,7 @@ static void slab_rebalance_rescue(struct slab_rebal_thread *t, struct _locked_st
         do_item_replace(it, new_it, a->hv, ITEM_get_cas(it));
         /* Need to walk the chunks and repoint head  */
         if (new_it->it_flags & ITEM_CHUNKED) {
-            item_chunk *fch = (item_chunk *) ITEM_schunk(new_it);
+            item_chunk *fch = (item_chunk *)ITEM_schunk(new_it);
             fch->next->prev = fch;
             while (fch) {
                 fch->head = new_it;
@@ -309,20 +315,20 @@ static void slab_rebalance_rescue(struct slab_rebal_thread *t, struct _locked_st
             }
         }
         it->refcount = 0;
-        it->it_flags = ITEM_SLABBED|ITEM_FETCHED;
+        it->it_flags = ITEM_SLABBED | ITEM_FETCHED;
 #ifdef DEBUG_SLAB_MOVER
         memcpy(ITEM_key(it), "deadbeef", 8);
 #endif
         t->rebal.rescues++;
     } else {
-        item_chunk *nch = (item_chunk *) new_it;
+        item_chunk *nch = (item_chunk *)new_it;
         /* Chunks always have head chunk (the main it) */
         ch->prev->next = nch;
         if (ch->next)
             ch->next->prev = nch;
         memcpy(nch, ch, ch->used + sizeof(item_chunk));
         ch->refcount = 0;
-        ch->it_flags = ITEM_SLABBED|ITEM_FETCHED;
+        ch->it_flags = ITEM_SLABBED | ITEM_FETCHED;
         t->rebal.chunk_rescues++;
 #ifdef DEBUG_SLAB_MOVER
         memcpy(ITEM_key((item *)ch), "deadbeef", 8);
@@ -339,7 +345,8 @@ static void slab_rebalance_rescue(struct slab_rebal_thread *t, struct _locked_st
 // - individual chunks need to be refcounted, with refcounts protected by item
 // lock. then they can be swapped out an released on refcount reduction
 // - for chunked item headers I don't know how off-hand.
-static int slab_rebalance_active_rescue(struct slab_rebal_thread *t, struct _locked_st *a) {
+static int slab_rebalance_active_rescue(struct slab_rebal_thread *t, struct _locked_st *a)
+{
     int cls_size = t->rebal.cls_size;
     item *it = a->it;
     item_chunk *ch = a->ch;
@@ -381,13 +388,14 @@ static int slab_rebalance_active_rescue(struct slab_rebal_thread *t, struct _loc
 // items.
 // we still attempt to move data even if no memory is available for a rescue,
 // in case the item is already free, expired, busy, etc.
-static int slab_rebalance_move(struct slab_rebal_thread *t) {
+static int slab_rebalance_move(struct slab_rebal_thread *t)
+{
     uint32_t was_busy = t->rebal.busy_items;
     struct _locked_st cbarg;
     memset(&cbarg, 0, sizeof(cbarg));
 
     // the offset to check if completed or not
-    int offset = ((char*)t->rebal.slab_pos-(char*)t->rebal.slab_start)/(t->rebal.cls_size);
+    int offset = ((char *)t->rebal.slab_pos - (char *)t->rebal.slab_start) / (t->rebal.cls_size);
 
     // skip acquiring the slabs lock for items we've already fully processed.
     if (t->rebal.completed[offset] == 0) {
@@ -405,89 +413,87 @@ static int slab_rebalance_move(struct slab_rebal_thread *t) {
             cbarg.it = it = ch->head;
         }
         switch (status) {
-            case MOVE_BUSY_ACTIVE:
-            case MOVE_FROM_LRU:
-                /* Lock order is LRU locks -> slabs_lock. unlink uses LRU lock.
+        case MOVE_BUSY_ACTIVE:
+        case MOVE_FROM_LRU:
+            /* Lock order is LRU locks -> slabs_lock. unlink uses LRU lock.
                  * We only need to hold the slabs_lock while initially looking
                  * at an item, and at this point we have an exclusive refcount
                  * (2) + the item is locked. Drop slabs lock, drop item to
                  * refcount 1 (just our own, then fall through and wipe it
                  */
-                /* Check if expired or flushed */
-                if ((it->exptime != 0 && it->exptime < current_time)
-                    || item_is_flushed(it)) {
-                    /* Expired, don't save. */
-                    STORAGE_delete(t->storage, it);
-                    if (!ch && (it->it_flags & ITEM_CHUNKED) == 0) {
-                        do_item_unlink(it, cbarg.hv);
-                        if (it->refcount == 1) {
-                            it->it_flags = ITEM_SLABBED|ITEM_FETCHED;
-                            it->refcount = 0;
+            /* Check if expired or flushed */
+            if ((it->exptime != 0 && it->exptime < current_time) || item_is_flushed(it)) {
+                /* Expired, don't save. */
+                STORAGE_delete(t->storage, it);
+                if (!ch && (it->it_flags & ITEM_CHUNKED) == 0) {
+                    do_item_unlink(it, cbarg.hv);
+                    if (it->refcount == 1) {
+                        it->it_flags = ITEM_SLABBED | ITEM_FETCHED;
+                        it->refcount = 0;
 #ifdef DEBUG_SLAB_MOVER
-                            memcpy(ITEM_key(it), "deadbeef", 8);
+                        memcpy(ITEM_key(it), "deadbeef", 8);
 #endif
-                            t->rebal.completed[offset] = 1;
-                        } else {
-                            // expired, but busy.
-                            do_item_remove(it);
-                            t->rebal.busy_items++;
-                        }
+                        t->rebal.completed[offset] = 1;
                     } else {
-                        // chunked: unlink it and grab on next loop
-                        // same code regardless of refcount
-                        do_item_unlink(it, cbarg.hv);
+                        // expired, but busy.
                         do_item_remove(it);
                         t->rebal.busy_items++;
                     }
                 } else {
-                    // we should try to rescue the item.
-                    if (t->new_it == NULL) {
-                        // we don't actually have memory: need to mark as busy
-                        // and try again in a future loop.
-                        t->rebal.busy_items++;
-                        t->rebal.busy_nomem++;
-                        refcount_decr(it);
+                    // chunked: unlink it and grab on next loop
+                    // same code regardless of refcount
+                    do_item_unlink(it, cbarg.hv);
+                    do_item_remove(it);
+                    t->rebal.busy_items++;
+                }
+            } else {
+                // we should try to rescue the item.
+                if (t->new_it == NULL) {
+                    // we don't actually have memory: need to mark as busy
+                    // and try again in a future loop.
+                    t->rebal.busy_items++;
+                    t->rebal.busy_nomem++;
+                    refcount_decr(it);
+                } else {
+                    if (it->refcount == 2) {
+                        slab_rebalance_rescue(t, &cbarg);
+                        t->rebal.completed[offset] = 1;
                     } else {
-                        if (it->refcount == 2) {
-                            slab_rebalance_rescue(t, &cbarg);
-                            t->rebal.completed[offset] = 1;
-                        } else {
-                            assert(it->refcount > 2);
-                            // need to wait for ref'ed owners to free *it
-                            slab_rebalance_active_rescue(t, &cbarg);
-                            t->rebal.busy_items++;
-                            do_item_remove(it);
-                        }
+                        assert(it->refcount > 2);
+                        // need to wait for ref'ed owners to free *it
+                        slab_rebalance_active_rescue(t, &cbarg);
+                        t->rebal.busy_items++;
+                        do_item_remove(it);
                     }
                 }
+            }
 
-                item_trylock_unlock(cbarg.hold_lock);
-                break;
-            case MOVE_FROM_SLAB:
-                it->refcount = 0;
-                it->it_flags = ITEM_SLABBED|ITEM_FETCHED;
+            item_trylock_unlock(cbarg.hold_lock);
+            break;
+        case MOVE_FROM_SLAB:
+            it->refcount = 0;
+            it->it_flags = ITEM_SLABBED | ITEM_FETCHED;
 #ifdef DEBUG_SLAB_MOVER
-                memcpy(ITEM_key(it), "deadbeef", 8);
+            memcpy(ITEM_key(it), "deadbeef", 8);
 #endif
-                t->rebal.completed[offset] = 1;
-                break;
-            case MOVE_BUSY:
-            case MOVE_BUSY_UPLOADING:
-                assert(it->refcount != 0);
-                t->rebal.busy_items++;
-                refcount_decr(it);
-                item_trylock_unlock(cbarg.hold_lock);
-                break;
-            case MOVE_LOCKED:
-            case MOVE_BUSY_FLOATING:
-                t->rebal.busy_items++;
-                break;
-            case MOVE_PASS:
-                // already freed and unlinked, probably during an alloc
-                t->rebal.completed[offset] = 1;
-                break;
+            t->rebal.completed[offset] = 1;
+            break;
+        case MOVE_BUSY:
+        case MOVE_BUSY_UPLOADING:
+            assert(it->refcount != 0);
+            t->rebal.busy_items++;
+            refcount_decr(it);
+            item_trylock_unlock(cbarg.hold_lock);
+            break;
+        case MOVE_LOCKED:
+        case MOVE_BUSY_FLOATING:
+            t->rebal.busy_items++;
+            break;
+        case MOVE_PASS:
+            // already freed and unlinked, probably during an alloc
+            t->rebal.completed[offset] = 1;
+            break;
         }
-
     }
 
     t->rebal.slab_pos = (char *)t->rebal.slab_pos + t->rebal.cls_size;
@@ -509,15 +515,16 @@ static int slab_rebalance_move(struct slab_rebal_thread *t) {
     return (t->rebal.busy_items != was_busy) ? 1 : 0;
 }
 
-static void slab_rebalance_finish(struct slab_rebal_thread *t) {
+static void slab_rebalance_finish(struct slab_rebal_thread *t)
+{
 #ifdef DEBUG_SLAB_MOVER
     /* If the algorithm is broken, live items can sneak in. */
     slab_rebal.slab_pos = slab_rebal.slab_start;
     while (1) {
         item *it = slab_rebal.slab_pos;
-        assert(it->it_flags == (ITEM_SLABBED|ITEM_FETCHED));
+        assert(it->it_flags == (ITEM_SLABBED | ITEM_FETCHED));
         assert(memcmp(ITEM_key(it), "deadbeef", 8) == 0);
-        it->it_flags = ITEM_SLABBED|ITEM_FETCHED;
+        it->it_flags = ITEM_SLABBED | ITEM_FETCHED;
         slab_rebal.slab_pos = (char *)slab_rebal.slab_pos + slab_rebal.cls_size;
         if (slab_rebal.slab_pos >= slab_rebal.slab_end)
             break;
@@ -534,8 +541,7 @@ static void slab_rebalance_finish(struct slab_rebal_thread *t) {
      * We always kill the "first"/"oldest" slab page in the slab_list, so
      * shuffle the page list backwards and decrement.
      */
-    slabs_finalize_page_move(t->rebal.s_clsid, t->rebal.d_clsid,
-            t->rebal.slab_start);
+    slabs_finalize_page_move(t->rebal.s_clsid, t->rebal.d_clsid, t->rebal.slab_start);
 
     STATS_LOCK();
     stats.slabs_moved++;
@@ -552,8 +558,8 @@ static void slab_rebalance_finish(struct slab_rebal_thread *t) {
     t->allow_evictions = false;
 }
 
-static int slab_rebalance_check_automove(struct slab_rebal_thread *t,
-        struct timespec *now) {
+static int slab_rebalance_check_automove(struct slab_rebal_thread *t, struct timespec *now)
+{
     int src, dst;
     if (settings.slab_automove == 0) {
         // not enabled
@@ -598,7 +604,8 @@ static int slab_rebalance_check_automove(struct slab_rebal_thread *t,
  * Sits waiting for a condition to jump off and shovel some memory about
  */
 // TODO: add back the "max busy loops" and bail the page move
-static void *slab_rebalance_thread(void *arg) {
+static void *slab_rebalance_thread(void *arg)
+{
     struct slab_rebal_thread *t = arg;
     struct slab_rebalance *r = &t->rebal;
     int backoff_timer = 1;
@@ -643,7 +650,7 @@ static void *slab_rebalance_thread(void *arg) {
             struct timespec now;
             clock_gettime(CLOCK_REALTIME, &now);
             if (slab_rebalance_check_automove(t, &now) == 0) {
-                struct timespec next = { .tv_sec = 0, .tv_nsec = 100000000 };
+                struct timespec next = {.tv_sec = 0, .tv_nsec = 100000000};
                 if (algo_backoff++ > 10) {
                     // start sleeping once per second since we've gone at
                     // least a second without doing anything.
@@ -666,7 +673,9 @@ static void *slab_rebalance_thread(void *arg) {
     return NULL;
 }
 
-static enum reassign_result_type do_slabs_reassign(struct slab_rebal_thread *t, int src, int dst, int flags) {
+static enum reassign_result_type do_slabs_reassign(struct slab_rebal_thread *t, int src, int dst,
+                                                   int flags)
+{
     if (src == dst)
         return REASSIGN_SRC_DST_SAME;
 
@@ -676,7 +685,7 @@ static enum reassign_result_type do_slabs_reassign(struct slab_rebal_thread *t, 
         /* TODO: If we end up back at -1, return a new error type */
     }
 
-    if (src < SLAB_GLOBAL_PAGE_POOL || src > MAX_NUMBER_OF_SLAB_CLASSES||
+    if (src < SLAB_GLOBAL_PAGE_POOL || src > MAX_NUMBER_OF_SLAB_CLASSES ||
         dst < SLAB_GLOBAL_PAGE_POOL || dst > MAX_NUMBER_OF_SLAB_CLASSES)
         return REASSIGN_BADCLASS;
 
@@ -695,7 +704,8 @@ static enum reassign_result_type do_slabs_reassign(struct slab_rebal_thread *t, 
     return REASSIGN_OK;
 }
 
-enum reassign_result_type slabs_reassign(struct slab_rebal_thread *t, int src, int dst, int flags) {
+enum reassign_result_type slabs_reassign(struct slab_rebal_thread *t, int src, int dst, int flags)
+{
     enum reassign_result_type ret;
     if (pthread_mutex_trylock(&t->lock) != 0) {
         return REASSIGN_RUNNING;
@@ -706,15 +716,18 @@ enum reassign_result_type slabs_reassign(struct slab_rebal_thread *t, int src, i
 }
 
 /* If we hold this lock, rebalancer can't wake up or move */
-void slab_maintenance_pause(struct slab_rebal_thread *t) {
+void slab_maintenance_pause(struct slab_rebal_thread *t)
+{
     pthread_mutex_lock(&t->lock);
 }
 
-void slab_maintenance_resume(struct slab_rebal_thread *t) {
+void slab_maintenance_resume(struct slab_rebal_thread *t)
+{
     pthread_mutex_unlock(&t->lock);
 }
 
-struct slab_rebal_thread *start_slab_maintenance_thread(void *storage) {
+struct slab_rebal_thread *start_slab_maintenance_thread(void *storage)
+{
     int ret;
     struct slab_rebal_thread *t = calloc(1, sizeof(*t));
     if (t == NULL)
@@ -733,12 +746,12 @@ struct slab_rebal_thread *start_slab_maintenance_thread(void *storage) {
     }
     t->active_am = t->sam->init(&settings);
     if (t->active_am == NULL) {
-        fprintf(stderr, "Can't create slab rebalancer thread: failed to allocate automover memory\n");
+        fprintf(stderr,
+                "Can't create slab rebalancer thread: failed to allocate automover memory\n");
         return NULL;
     }
 
-    if ((ret = pthread_create(&t->tid, NULL,
-                              slab_rebalance_thread, t)) != 0) {
+    if ((ret = pthread_create(&t->tid, NULL, slab_rebalance_thread, t)) != 0) {
         fprintf(stderr, "Can't create slab rebalancer thread: %s\n", strerror(ret));
         return NULL;
     }
@@ -748,7 +761,8 @@ struct slab_rebal_thread *start_slab_maintenance_thread(void *storage) {
 
 /* The maintenance thread is on a sleep/loop cycle, so it should join after a
  * short wait */
-void stop_slab_maintenance_thread(struct slab_rebal_thread *t) {
+void stop_slab_maintenance_thread(struct slab_rebal_thread *t)
+{
     pthread_mutex_lock(&t->lock);
     t->run_thread = false;
     pthread_cond_signal(&t->cond);

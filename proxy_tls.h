@@ -27,8 +27,8 @@ int mcp_tls_writev(struct mcp_backendconn_s *be, int iovcnt);
 #else
 #define mcp_tls_init(ctx)
 #define mcp_tls_backend_init(ctx, be)
-#define mcp_tls_shutdown(be);
-#define mcp_tls_cleanup(be);
+#define mcp_tls_shutdown(be) ;
+#define mcp_tls_cleanup(be) ;
 #define mcp_tls_connect(be)
 #define mcp_tls_handshake(be) 0
 #define mcp_tls_send_validate(be) 0

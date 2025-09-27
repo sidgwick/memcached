@@ -12,7 +12,8 @@
 static char *uriencode_map[256];
 static char uriencode_str[768];
 
-void uriencode_init(void) {
+void uriencode_init(void)
+{
     int x;
     char *str = uriencode_str;
     for (x = 0; x < 256; x++) {
@@ -26,14 +27,15 @@ void uriencode_init(void) {
     }
 }
 
-bool uriencode(const char *src, char *dst, const size_t srclen, const size_t dstlen) {
+bool uriencode(const char *src, char *dst, const size_t srclen, const size_t dstlen)
+{
     int x;
     size_t d = 0;
     for (x = 0; x < srclen; x++) {
         if (d + 4 > dstlen)
             return false;
-        if (uriencode_map[(unsigned char) src[x]] != NULL) {
-            memcpy(&dst[d], uriencode_map[(unsigned char) src[x]], 3);
+        if (uriencode_map[(unsigned char)src[x]] != NULL) {
+            memcpy(&dst[d], uriencode_map[(unsigned char)src[x]], 3);
             d += 3;
         } else {
             dst[d] = src[x];
@@ -46,25 +48,27 @@ bool uriencode(const char *src, char *dst, const size_t srclen, const size_t dst
 
 // No null byte termination, no dst length check, _must_ be at least 3x the
 // size of srclen.
-char *uriencode_p(const char *src, char *dst, const size_t srclen) {
+char *uriencode_p(const char *src, char *dst, const size_t srclen)
+{
     int x;
     size_t d = 0;
     for (x = 0; x < srclen; x++) {
-        if (uriencode_map[(unsigned char) src[x]] != NULL) {
-            memcpy(&dst[d], uriencode_map[(unsigned char) src[x]], 3);
+        if (uriencode_map[(unsigned char)src[x]] != NULL) {
+            memcpy(&dst[d], uriencode_map[(unsigned char)src[x]], 3);
             d += 3;
         } else {
             dst[d] = src[x];
             d++;
         }
     }
-    return dst+d;
+    return dst + d;
 }
 
 /* Avoid warnings on solaris, where isspace() is an index into an array, and gcc uses signed chars */
 #define xisspace(c) isspace((unsigned char)c)
 
-bool safe_strtoull(const char *str, uint64_t *out) {
+bool safe_strtoull(const char *str, uint64_t *out)
+{
     assert(out != NULL);
     errno = 0;
     *out = 0;
@@ -75,7 +79,7 @@ bool safe_strtoull(const char *str, uint64_t *out) {
     }
 
     if (xisspace(*endptr) || (*endptr == '\0' && endptr != str)) {
-        if ((long long) ull < 0) {
+        if ((long long)ull < 0) {
             /* only check for negative signs in the uncommon case when
              * the unsigned number is so big that it's negative as a
              * signed number. */
@@ -94,7 +98,8 @@ bool safe_strtoull(const char *str, uint64_t *out) {
  * outside of base 10, currently exactly once, so splitting this up should
  * help avoid typo bugs.
  */
-bool safe_strtoull_hex(const char *str, uint64_t *out) {
+bool safe_strtoull_hex(const char *str, uint64_t *out)
+{
     assert(out != NULL);
     errno = 0;
     *out = 0;
@@ -105,7 +110,7 @@ bool safe_strtoull_hex(const char *str, uint64_t *out) {
     }
 
     if (xisspace(*endptr) || (*endptr == '\0' && endptr != str)) {
-        if ((long long) ull < 0) {
+        if ((long long)ull < 0) {
             /* only check for negative signs in the uncommon case when
              * the unsigned number is so big that it's negative as a
              * signed number. */
@@ -119,7 +124,8 @@ bool safe_strtoull_hex(const char *str, uint64_t *out) {
     return false;
 }
 
-bool safe_strtoll(const char *str, int64_t *out) {
+bool safe_strtoll(const char *str, int64_t *out)
+{
     assert(out != NULL);
     errno = 0;
     *out = 0;
@@ -136,7 +142,8 @@ bool safe_strtoll(const char *str, int64_t *out) {
     return false;
 }
 
-bool safe_strtoul(const char *str, uint32_t *out) {
+bool safe_strtoul(const char *str, uint32_t *out)
+{
     char *endptr = NULL;
     unsigned long l = 0;
     assert(out);
@@ -150,7 +157,7 @@ bool safe_strtoul(const char *str, uint32_t *out) {
     }
 
     if (xisspace(*endptr) || (*endptr == '\0' && endptr != str)) {
-        if ((long) l < 0) {
+        if ((long)l < 0) {
             /* only check for negative signs in the uncommon case when
              * the unsigned number is so big that it's negative as a
              * signed number. */
@@ -165,7 +172,8 @@ bool safe_strtoul(const char *str, uint32_t *out) {
     return false;
 }
 
-bool safe_strtol(const char *str, int32_t *out) {
+bool safe_strtol(const char *str, int32_t *out)
+{
     assert(out != NULL);
     errno = 0;
     *out = 0;
@@ -182,7 +190,8 @@ bool safe_strtol(const char *str, int32_t *out) {
     return false;
 }
 
-bool safe_strtod(const char *str, double *out) {
+bool safe_strtod(const char *str, double *out)
+{
     assert(out != NULL);
     errno = 0;
     *out = 0;
@@ -205,23 +214,25 @@ bool safe_strtod(const char *str, double *out) {
 // Explicitly avoids over-reading src while looking for the null byte.
 // returns true if src was fully copied.
 // returns false if src was truncated into dst.
-bool safe_strcpy(char *dst, const char *src, const size_t dstmax) {
-   size_t x;
+bool safe_strcpy(char *dst, const char *src, const size_t dstmax)
+{
+    size_t x;
 
-   for (x = 0; x < dstmax - 1 && src[x] != '\0'; x++) {
+    for (x = 0; x < dstmax - 1 && src[x] != '\0'; x++) {
         dst[x] = src[x];
-   }
+    }
 
-   dst[x] = '\0';
+    dst[x] = '\0';
 
-   if (src[x] == '\0') {
-       return true;
-   } else {
-       return false;
-   }
+    if (src[x] == '\0') {
+        return true;
+    } else {
+        return false;
+    }
 }
 
-bool safe_memcmp(const void *a, const void *b, size_t len) {
+bool safe_memcmp(const void *a, const void *b, size_t len)
+{
     const volatile unsigned char *ua = (const volatile unsigned char *)a;
     const volatile unsigned char *ub = (const volatile unsigned char *)b;
     int delta = 0;
@@ -238,7 +249,8 @@ bool safe_memcmp(const void *a, const void *b, size_t len) {
     }
 }
 
-void vperror(const char *fmt, ...) {
+void vperror(const char *fmt, ...)
+{
     int old_errno = errno;
     char buf[1024];
     va_list ap;
@@ -255,16 +267,17 @@ void vperror(const char *fmt, ...) {
 }
 
 #ifndef HAVE_HTONLL
-static uint64_t mc_swap64(uint64_t in) {
+static uint64_t mc_swap64(uint64_t in)
+{
 #ifdef ENDIAN_LITTLE
     /* Little endian, flip the bytes around until someone makes a faster/better
     * way to do this. */
     int64_t rv = 0;
     int i = 0;
-     for(i = 0; i<8; i++) {
+    for (i = 0; i < 8; i++) {
         rv = (rv << 8) | (in & 0xff);
         in >>= 8;
-     }
+    }
     return rv;
 #else
     /* big-endian machines don't need byte swapping */
@@ -272,19 +285,21 @@ static uint64_t mc_swap64(uint64_t in) {
 #endif
 }
 
-uint64_t ntohll(uint64_t val) {
-   return mc_swap64(val);
+uint64_t ntohll(uint64_t val)
+{
+    return mc_swap64(val);
 }
 
-uint64_t htonll(uint64_t val) {
-   return mc_swap64(val);
+uint64_t htonll(uint64_t val)
+{
+    return mc_swap64(val);
 }
 #endif
 
 // adds ts2 to ts1
 #define NSEC_PER_SEC 1000000000
-void mc_timespec_add(struct timespec *ts1,
-        struct timespec *ts2) {
+void mc_timespec_add(struct timespec *ts1, struct timespec *ts2)
+{
     ts1->tv_sec += ts2->tv_sec;
     ts1->tv_nsec += ts2->tv_nsec;
     if (ts1->tv_nsec >= NSEC_PER_SEC) {
@@ -292,4 +307,3 @@ void mc_timespec_add(struct timespec *ts1,
         ts1->tv_nsec -= NSEC_PER_SEC;
     }
 }
-

@@ -10,7 +10,8 @@
  * dropping privileges is entering in capability mode
  * in FreeBSD vocabulary.
  */
-void drop_privileges() {
+void drop_privileges()
+{
     cap_rights_t wd, rd;
 
     if (cap_rights_init(&wd, CAP_WRITE, CAP_READ) == NULL) {
@@ -44,6 +45,7 @@ void drop_privileges() {
     }
 }
 
-void setup_privilege_violations_handler(void) {
-   // not needed
+void setup_privilege_violations_handler(void)
+{
+    // not needed
 }

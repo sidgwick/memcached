@@ -5,14 +5,12 @@
 
 // Track the pointer size for restart fiddling.
 #if SIZEOF_VOID_P == 8
-    typedef uint64_t mc_ptr_t;
+typedef uint64_t mc_ptr_t;
 #else
-    typedef uint32_t mc_ptr_t;
+typedef uint32_t mc_ptr_t;
 #endif
 
-enum restart_get_kv_ret {
-    RESTART_OK=0, RESTART_NOTAG, RESTART_BADLINE, RESTART_DONE
-};
+enum restart_get_kv_ret { RESTART_OK = 0, RESTART_NOTAG, RESTART_BADLINE, RESTART_DONE };
 
 typedef int (*restart_check_cb)(const char *tag, void *ctx, void *data);
 typedef int (*restart_save_cb)(const char *tag, void *ctx, void *data);

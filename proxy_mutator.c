@@ -51,13 +51,13 @@ typedef int (*mcp_mut_n)(struct mcp_mut_run *run, struct mcp_mut_step *s, struct
 typedef bool (*mcp_mut_r)(struct mcp_mut_run *run, struct mcp_mut_step *s, struct mcp_mut_part *p);
 
 struct mcp_mut_entry {
-    const char *s; // string name
-    mcp_mut_c c; // argument checker
-    mcp_mut_i i; // argument initializer
-    mcp_mut_n n; // runtime length totaller
-    mcp_mut_r r; // runtime assembly
+    const char *s;  // string name
+    mcp_mut_c c;    // argument checker
+    mcp_mut_i i;    // argument initializer
+    mcp_mut_n n;    // runtime length totaller
+    mcp_mut_r r;    // runtime assembly
     unsigned int t; // allowed object types
-    int rc; // number of results to expect
+    int rc;         // number of results to expect
 };
 
 struct mcp_mut_string {
@@ -85,8 +85,8 @@ struct mcp_mut_flagval {
 struct mcp_mut_step {
     enum mcp_mut_steptype type;
     unsigned int idx; // common: input argument position
-    mcp_mut_n n; // totaller function
-    mcp_mut_r r; // data copy function
+    mcp_mut_n n;      // totaller function
+    mcp_mut_r r;      // data copy function
     union {
         struct mcp_mut_string string;
         struct mcp_mut_flag flag;
@@ -99,9 +99,9 @@ struct mcp_mut_step {
 struct mcp_mutator {
     enum mcp_mut_type type;
     int scount;
-    unsigned int aused; // arena memory used
+    unsigned int aused;  // arena memory used
     unsigned int rcount; // number of results to expect
-    char *arena; // string/data storage for steps
+    char *arena;         // string/data storage for steps
     struct mcp_mut_step steps[];
 };
 
@@ -117,16 +117,21 @@ struct mcp_mut_run {
     struct mcp_mutator *mut;
     void *arg;
     char *numbuf; // stack space for rendering numerics
-    char *d_pos; // current offset to the write string.
+    char *d_pos;  // current offset to the write string.
 
     const char *vbuf; // buffer or ptr if a value is being attached
-    size_t vlen; // length of the actual value buffer.
+    size_t vlen;      // length of the actual value buffer.
 };
 
 #define mut_step_c(n) static int mcp_mutator_##n##_c(lua_State *L, int tidx)
-#define mut_step_i(n) static int mcp_mutator_##n##_i(lua_State *L, int tidx, int sc, struct mcp_mutator *mut)
-#define mut_step_r(n) static bool mcp_mutator_##n##_r(struct mcp_mut_run *run, struct mcp_mut_step *s, struct mcp_mut_part *p)
-#define mut_step_n(n) static int mcp_mutator_##n##_n(struct mcp_mut_run *run, struct mcp_mut_step *s, struct mcp_mut_part *p)
+#define mut_step_i(n)                                                                              \
+    static int mcp_mutator_##n##_i(lua_State *L, int tidx, int sc, struct mcp_mutator *mut)
+#define mut_step_r(n)                                                                              \
+    static bool mcp_mutator_##n##_r(struct mcp_mut_run *run, struct mcp_mut_step *s,               \
+                                    struct mcp_mut_part *p)
+#define mut_step_n(n)                                                                              \
+    static int mcp_mutator_##n##_n(struct mcp_mut_run *run, struct mcp_mut_step *s,                \
+                                   struct mcp_mut_part *p)
 
 // PRIVATE INTERFACE
 
@@ -134,7 +139,8 @@ struct mcp_mut_run {
 
 // COMMON ARG HANDLERS
 
-static void _mut_check_idx(lua_State *L, int tidx) {
+static void _mut_check_idx(lua_State *L, int tidx)
+{
     if (lua_getfield(L, tidx, "idx") != LUA_TNIL) {
         luaL_checktype(L, -1, LUA_TNUMBER);
         int isnum = 0;
@@ -151,7 +157,8 @@ static void _mut_check_idx(lua_State *L, int tidx) {
     lua_pop(L, 1);
 }
 
-static size_t _mut_check_strlen(lua_State *L, int tidx, const char *n) {
+static size_t _mut_check_strlen(lua_State *L, int tidx, const char *n)
+{
     size_t len = 0;
 
     if (lua_getfield(L, tidx, n) != LUA_TNIL) {
@@ -164,7 +171,8 @@ static size_t _mut_check_strlen(lua_State *L, int tidx, const char *n) {
     return len;
 }
 
-static void _mut_check_flag(lua_State *L, int tidx) {
+static void _mut_check_flag(lua_State *L, int tidx)
+{
     if (lua_getfield(L, tidx, "flag") != LUA_TNIL) {
         size_t len = 0;
         const char *flag = lua_tolstring(L, -1, &len);
@@ -180,7 +188,8 @@ static void _mut_check_flag(lua_State *L, int tidx) {
     lua_pop(L, 1); // val or nil
 }
 
-static void _mut_init_flag(lua_State *L, int tidx, struct mcp_mut_flag *c) {
+static void _mut_init_flag(lua_State *L, int tidx, struct mcp_mut_flag *c)
+{
     if (lua_getfield(L, tidx, "flag") != LUA_TNIL) {
         const char *flag = lua_tostring(L, -1);
         c->f = flag[0];
@@ -192,7 +201,9 @@ static void _mut_init_flag(lua_State *L, int tidx, struct mcp_mut_flag *c) {
 // mutator must be at position 1. index to check at idx.
 // pulls metatables and compares them to see if we have a request or response
 // object. then fills the appropriate pointer and returns.
-static inline void _mut_checkudata(lua_State *L, unsigned int idx, mcp_request_t **srq, mcp_resp_t **srs) {
+static inline void _mut_checkudata(lua_State *L, unsigned int idx, mcp_request_t **srq,
+                                   mcp_resp_t **srs)
+{
     lua_getmetatable(L, idx);
     lua_getiuservalue(L, 1, MUT_REQ);
     if (lua_rawequal(L, -1, -2)) {
@@ -211,7 +222,8 @@ static inline void _mut_checkudata(lua_State *L, unsigned int idx, mcp_request_t
 
 // START STEPS
 
-mut_step_c(cmdset) {
+mut_step_c(cmdset)
+{
     size_t len = 0;
 
     if (lua_getfield(L, tidx, "cmd") != LUA_TNIL) {
@@ -229,7 +241,8 @@ mut_step_c(cmdset) {
     return len;
 }
 
-mut_step_i(cmdset) {
+mut_step_i(cmdset)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     struct mcp_mut_string *c = &s->c.string;
     size_t len = 0;
@@ -247,12 +260,14 @@ mut_step_i(cmdset) {
     return 0;
 }
 
-mut_step_n(cmdset) {
+mut_step_n(cmdset)
+{
     struct mcp_mut_string *c = &s->c.string;
     return c->len;
 }
 
-mut_step_r(cmdset) {
+mut_step_r(cmdset)
+{
     struct mcp_mutator *mut = run->mut;
     struct mcp_mut_string *c = &s->c.string;
 
@@ -263,12 +278,14 @@ mut_step_r(cmdset) {
     return true;
 }
 
-mut_step_c(cmdcopy) {
+mut_step_c(cmdcopy)
+{
     _mut_check_idx(L, tidx);
     return 0;
 }
 
-mut_step_i(cmdcopy) {
+mut_step_i(cmdcopy)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     if (lua_getfield(L, tidx, "idx") != LUA_TNIL) {
         s->idx = lua_tointeger(L, -1);
@@ -278,43 +295,45 @@ mut_step_i(cmdcopy) {
     return 0;
 }
 
-mut_step_n(cmdcopy) {
+mut_step_n(cmdcopy)
+{
     lua_State *L = run->L;
     unsigned idx = s->idx;
     mcp_request_t *srq = NULL;
     mcp_resp_t *srs = NULL;
 
     switch (lua_type(L, idx)) {
-        case LUA_TSTRING:
-            p->src = lua_tolstring(L, idx, &p->slen);
-            break;
-        case LUA_TUSERDATA:
-            _mut_checkudata(L, idx, &srq, &srs);
-            p->slen = 0;
-            if (srq) {
-                // command must be at the start
-                const char *cmd = srq->pr.request;
-                // command ends at the first token
-                int clen = srq->pr.tokens[1];
-                if (cmd[clen] == ' ') {
-                    clen--;
-                }
-                p->src = cmd;
-                p->slen = clen;
-            } else {
-                // can only use a request object
-                return -1;
+    case LUA_TSTRING:
+        p->src = lua_tolstring(L, idx, &p->slen);
+        break;
+    case LUA_TUSERDATA:
+        _mut_checkudata(L, idx, &srq, &srs);
+        p->slen = 0;
+        if (srq) {
+            // command must be at the start
+            const char *cmd = srq->pr.request;
+            // command ends at the first token
+            int clen = srq->pr.tokens[1];
+            if (cmd[clen] == ' ') {
+                clen--;
             }
-            break;
-        default:
-            // ints/etc unsupported
+            p->src = cmd;
+            p->slen = clen;
+        } else {
+            // can only use a request object
             return -1;
+        }
+        break;
+    default:
+        // ints/etc unsupported
+        return -1;
     }
 
     return p->slen;
 }
 
-mut_step_r(cmdcopy) {
+mut_step_r(cmdcopy)
+{
     memcpy(run->d_pos, p->src, p->slen);
     run->d_pos += p->slen;
     return true;
@@ -323,12 +342,14 @@ mut_step_r(cmdcopy) {
 // TODO: validate a cmd is already slated to be set
 // NOTE: we might need to know the integer CMD because key position can move
 // with the stupid GAT command.
-mut_step_c(keycopy) {
+mut_step_c(keycopy)
+{
     _mut_check_idx(L, tidx);
     return 0;
 }
 
-mut_step_i(keycopy) {
+mut_step_i(keycopy)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     if (lua_getfield(L, tidx, "idx") != LUA_TNIL) {
         s->idx = lua_tointeger(L, -1);
@@ -337,42 +358,45 @@ mut_step_i(keycopy) {
     return 0;
 }
 
-mut_step_n(keycopy) {
+mut_step_n(keycopy)
+{
     lua_State *L = run->L;
     unsigned idx = s->idx;
     mcp_request_t *srq = NULL;
     mcp_resp_t *srs = NULL;
 
     switch (lua_type(L, idx)) {
-        case LUA_TSTRING:
-            p->src = lua_tolstring(L, idx, &p->slen);
-            break;
-        case LUA_TUSERDATA:
-            _mut_checkudata(L, idx, &srq, &srs);
-            if (srq) {
-                p->src = MCP_PARSER_KEY(srq->pr);
-                p->slen = srq->pr.klen;
-            } else {
-                // TODO: if a result object:
-                // - if meta, and 'k' flag, copy flag token.
-                return -1;
-            }
-            break;
-        default:
-            // ints/etc unsupported
+    case LUA_TSTRING:
+        p->src = lua_tolstring(L, idx, &p->slen);
+        break;
+    case LUA_TUSERDATA:
+        _mut_checkudata(L, idx, &srq, &srs);
+        if (srq) {
+            p->src = MCP_PARSER_KEY(srq->pr);
+            p->slen = srq->pr.klen;
+        } else {
+            // TODO: if a result object:
+            // - if meta, and 'k' flag, copy flag token.
             return -1;
+        }
+        break;
+    default:
+        // ints/etc unsupported
+        return -1;
     }
 
     return p->slen;
 }
 
-mut_step_r(keycopy) {
+mut_step_r(keycopy)
+{
     memcpy(run->d_pos, p->src, p->slen);
     run->d_pos += p->slen;
     return true;
 }
 
-mut_step_c(keyset) {
+mut_step_c(keyset)
+{
     size_t len = 0;
 
     if (lua_getfield(L, tidx, "val") != LUA_TNIL) {
@@ -388,7 +412,8 @@ mut_step_c(keyset) {
     return len;
 }
 
-mut_step_i(keyset) {
+mut_step_i(keyset)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     struct mcp_mut_string *c = &s->c.string;
     size_t len = 0;
@@ -407,12 +432,14 @@ mut_step_i(keyset) {
     return len;
 }
 
-mut_step_n(keyset) {
+mut_step_n(keyset)
+{
     struct mcp_mut_string *c = &s->c.string;
     return c->len;
 }
 
-mut_step_r(keyset) {
+mut_step_r(keyset)
+{
     struct mcp_mutator *mut = run->mut;
     struct mcp_mut_string *c = &s->c.string;
 
@@ -423,11 +450,13 @@ mut_step_r(keyset) {
     return true;
 }
 
-mut_step_c(resnull) {
+mut_step_c(resnull)
+{
     return 0;
 }
 
-mut_step_i(resnull) {
+mut_step_i(resnull)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     if (lua_getfield(L, tidx, "idx") != LUA_TNIL) {
         s->idx = lua_tointeger(L, -1);
@@ -437,7 +466,8 @@ mut_step_i(resnull) {
     return 0;
 }
 
-mut_step_n(resnull) {
+mut_step_n(resnull)
+{
     lua_State *L = run->L;
     unsigned int idx = s->idx;
     mcp_request_t *srq = NULL;
@@ -456,56 +486,59 @@ mut_step_n(resnull) {
     }
 
     switch (srq->pr.command) {
-        case CMD_MG:
-            p->src = "EN";
-            break;
-        case CMD_MS:
-            p->src = "NS";
-            break;
-        case CMD_MD:
-            p->src = "NF";
-            break;
-        case CMD_MA:
-            p->src = "NF";
-            break;
-        case CMD_GET:
-        case CMD_GAT:
-        case CMD_GETS:
-        case CMD_GATS:
-            p->src = "END";
-            break;
-        case CMD_SET:
-        case CMD_CAS:
-        case CMD_ADD:
-        case CMD_REPLACE:
-        case CMD_APPEND:
-        case CMD_PREPEND:
-            p->src = "NOT_STORED";
-            break;
-        case CMD_INCR:
-        case CMD_DECR:
-        case CMD_TOUCH:
-        case CMD_DELETE:
-            p->src = "NOT_FOUND";
-            break;
+    case CMD_MG:
+        p->src = "EN";
+        break;
+    case CMD_MS:
+        p->src = "NS";
+        break;
+    case CMD_MD:
+        p->src = "NF";
+        break;
+    case CMD_MA:
+        p->src = "NF";
+        break;
+    case CMD_GET:
+    case CMD_GAT:
+    case CMD_GETS:
+    case CMD_GATS:
+        p->src = "END";
+        break;
+    case CMD_SET:
+    case CMD_CAS:
+    case CMD_ADD:
+    case CMD_REPLACE:
+    case CMD_APPEND:
+    case CMD_PREPEND:
+        p->src = "NOT_STORED";
+        break;
+    case CMD_INCR:
+    case CMD_DECR:
+    case CMD_TOUCH:
+    case CMD_DELETE:
+        p->src = "NOT_FOUND";
+        break;
     }
     p->slen = strlen(p->src);
 
     return p->slen;
 }
 
-mut_step_r(resnull) {
+mut_step_r(resnull)
+{
     memcpy(run->d_pos, p->src, p->slen);
     run->d_pos += p->slen;
     return true;
 }
 
 // TODO: pre-validate that it's an accepted code?
-mut_step_c(rescodeset) {
+mut_step_c(rescodeset)
+{
     return _mut_check_strlen(L, tidx, "val");
 }
 
-mut_step_i(rescodeset) {
+mut_step_i(rescodeset)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     struct mcp_mut_string *c = &s->c.string;
     size_t len = 0;
@@ -523,12 +556,14 @@ mut_step_i(rescodeset) {
     return 0;
 }
 
-mut_step_n(rescodeset) {
+mut_step_n(rescodeset)
+{
     struct mcp_mut_string *c = &s->c.string;
     return c->len;
 }
 
-mut_step_r(rescodeset) {
+mut_step_r(rescodeset)
+{
     struct mcp_mutator *mut = run->mut;
     struct mcp_mut_string *c = &s->c.string;
 
@@ -539,12 +574,14 @@ mut_step_r(rescodeset) {
     return true;
 }
 
-mut_step_c(rescodecopy) {
+mut_step_c(rescodecopy)
+{
     _mut_check_idx(L, tidx);
     return 0;
 }
 
-mut_step_i(rescodecopy) {
+mut_step_i(rescodecopy)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     if (lua_getfield(L, tidx, "idx") != LUA_TNIL) {
         s->idx = lua_tointeger(L, -1);
@@ -554,46 +591,48 @@ mut_step_i(rescodecopy) {
     return 0;
 }
 
-mut_step_n(rescodecopy) {
+mut_step_n(rescodecopy)
+{
     lua_State *L = run->L;
     unsigned idx = s->idx;
     mcp_request_t *srq = NULL;
     mcp_resp_t *srs = NULL;
 
     switch (lua_type(L, idx)) {
-        case LUA_TSTRING:
-            p->src = lua_tolstring(L, idx, &p->slen);
-            break;
-        case LUA_TUSERDATA:
-            _mut_checkudata(L, idx, &srq, &srs);
-            if (srs) {
-                // can't recover the exact code from the mcmc resp object, so lets make
-                // sure it's tokenized and copy the first token.
-                if (srs->resp.type == MCMC_RESP_META) {
-                    mcmc_tokenize_res(res_buf(srs), srs->resp.reslen, &srs->tok);
-                } else {
-                    // FIXME: only supports meta responses
-                    return -1;
-                }
-                int len = 0;
-                p->src = mcmc_token_get(res_buf(srs), &srs->tok, 0, &len);
-                p->slen = len;
-                if (len < 2) {
-                    return -1;
-                }
+    case LUA_TSTRING:
+        p->src = lua_tolstring(L, idx, &p->slen);
+        break;
+    case LUA_TUSERDATA:
+        _mut_checkudata(L, idx, &srq, &srs);
+        if (srs) {
+            // can't recover the exact code from the mcmc resp object, so lets make
+            // sure it's tokenized and copy the first token.
+            if (srs->resp.type == MCMC_RESP_META) {
+                mcmc_tokenize_res(res_buf(srs), srs->resp.reslen, &srs->tok);
             } else {
+                // FIXME: only supports meta responses
                 return -1;
             }
-            break;
-        default:
-            // ints/etc unsupported
+            int len = 0;
+            p->src = mcmc_token_get(res_buf(srs), &srs->tok, 0, &len);
+            p->slen = len;
+            if (len < 2) {
+                return -1;
+            }
+        } else {
             return -1;
+        }
+        break;
+    default:
+        // ints/etc unsupported
+        return -1;
     }
 
     return p->slen;
 }
 
-mut_step_r(rescodecopy) {
+mut_step_r(rescodecopy)
+{
     memcpy(run->d_pos, p->src, p->slen);
     run->d_pos += p->slen;
     return true;
@@ -601,7 +640,8 @@ mut_step_r(rescodecopy) {
 
 // TODO: can be no other steps after an error is set.
 // TODO: if idx given instead of msg copy an input string.
-mut_step_c(reserr) {
+mut_step_c(reserr)
+{
     size_t total = 0;
     char *code = NULL;
 
@@ -616,7 +656,8 @@ mut_step_c(reserr) {
         } else if (strcmp(val, "client") == 0) {
             code = RESERR_CLIENT_STR;
         } else {
-            proxy_lua_ferror(L, "mutator step %d: code must be 'error', server', or 'client'", tidx);
+            proxy_lua_ferror(L, "mutator step %d: code must be 'error', server', or 'client'",
+                             tidx);
         }
 
         total += strlen(code);
@@ -638,7 +679,8 @@ mut_step_c(reserr) {
     return total;
 }
 
-mut_step_i(reserr) {
+mut_step_i(reserr)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     struct mcp_mut_string *c = &s->c.string;
     size_t len = 0;
@@ -655,7 +697,8 @@ mut_step_i(reserr) {
             code = RESERR_CLIENT_STR;
         } else {
             // shouldn't be possible
-            proxy_lua_ferror(L, "mutator step %d: code must be 'error', server', or 'client'", tidx);
+            proxy_lua_ferror(L, "mutator step %d: code must be 'error', server', or 'client'",
+                             tidx);
         }
 
         // Start our string here.
@@ -687,12 +730,14 @@ mut_step_i(reserr) {
     return c->len;
 }
 
-mut_step_n(reserr) {
+mut_step_n(reserr)
+{
     struct mcp_mut_string *c = &s->c.string;
     return c->len;
 }
 
-mut_step_r(reserr) {
+mut_step_r(reserr)
+{
     struct mcp_mutator *mut = run->mut;
     struct mcp_mut_string *c = &s->c.string;
 
@@ -706,7 +751,8 @@ mut_step_r(reserr) {
 }
 
 // TODO: track which flags we've already set and error on dupes
-mut_step_c(flagset) {
+mut_step_c(flagset)
+{
     _mut_check_flag(L, tidx);
     size_t len = 0;
 
@@ -722,7 +768,8 @@ mut_step_c(flagset) {
     return len;
 }
 
-mut_step_i(flagset) {
+mut_step_i(flagset)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     struct mcp_mut_flagval *c = &s->c.flagval;
     size_t len = 0;
@@ -741,14 +788,16 @@ mut_step_i(flagset) {
     return len;
 }
 
-mut_step_n(flagset) {
+mut_step_n(flagset)
+{
     struct mcp_mut_flagval *c = &s->c.flagval;
     return c->str.len + 1; // room for flag
 }
 
 // FIXME: triple check that this is actually the same code for req vs res?
 // seems like it is.
-mut_step_r(flagset) {
+mut_step_r(flagset)
+{
     struct mcp_mutator *mut = run->mut;
     struct mcp_mut_flagval *c = &s->c.flagval;
 
@@ -764,14 +813,16 @@ mut_step_r(flagset) {
     return true;
 }
 
-mut_step_c(flagcopy) {
+mut_step_c(flagcopy)
+{
     _mut_check_flag(L, tidx);
     _mut_check_idx(L, tidx);
     return 0;
 }
 
 // TODO: maybe: optional default val if copy source missing
-mut_step_i(flagcopy) {
+mut_step_i(flagcopy)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
     struct mcp_mut_flag *c = &s->c.flag;
 
@@ -785,7 +836,8 @@ mut_step_i(flagcopy) {
     return 0;
 }
 
-mut_step_n(flagcopy) {
+mut_step_n(flagcopy)
+{
     struct mcp_mut_flag *c = &s->c.flag;
 
     lua_State *L = run->L;
@@ -794,84 +846,85 @@ mut_step_n(flagcopy) {
     mcp_resp_t *srs = NULL;
 
     switch (lua_type(L, idx)) {
-        case LUA_TNIL:
-            p->src = NULL;
+    case LUA_TNIL:
+        p->src = NULL;
+        p->slen = 0;
+        break;
+    case LUA_TBOOLEAN:
+        p->src = NULL;
+        if (lua_toboolean(L, idx)) {
+            p->slen = 1;
+        } else {
             p->slen = 0;
-            break;
-        case LUA_TBOOLEAN:
-            p->src = NULL;
-            if (lua_toboolean(L, idx)) {
-                p->slen = 1;
-            } else {
-                p->slen = 0;
-            }
-            break;
-        case LUA_TSTRING:
-            p->src = lua_tolstring(L, idx, &p->slen);
-            p->slen++;
-            break;
-        case LUA_TNUMBER:
-            // TODO: unimplemented
-            return -1;
-            break;
-        case LUA_TUSERDATA:
-            _mut_checkudata(L, idx, &srq, &srs);
-            p->slen = 0;
-            if (srq) {
-                if (srq->pr.cmd_type != CMD_TYPE_META) {
-                    return -1;
-                }
-                if (srq->pr.t.meta.flags & c->bit) {
-                    const char *tok = NULL;
-                    size_t tlen = 0;
-                    p->slen = 1;
-                    mcp_request_find_flag_token(srq, c->f, &tok, &tlen);
-
-                    if (tlen > 0) {
-                        p->src = tok;
-                        p->slen += tlen;
-                    }
-                }
-            } else if (srs) {
-                if (srs->resp.type != MCMC_RESP_META) {
-                    // FIXME: error, can't copy flag from non-meta res
-                    return -1;
-                }
-                mcmc_tokenize_res(res_buf(srs), srs->resp.reslen, &srs->tok);
-                if (mcmc_token_has_flag_bit(&srs->tok, c->bit) == MCMC_OK) {
-                    // flag exists, so copy that in.
-                    // realistically this func is only used if we're also copying a
-                    // token, so we look for that too.
-                    // could add an option to avoid checking for a token?
-                    int len = 0;
-                    p->slen = 1;
-                    const char *tok = mcmc_token_get_flag(res_buf(srs), &srs->tok, c->f, &len);
-
-                    if (len > 0) {
-                        p->src = tok;
-                        p->slen += len;
-                    }
-                }
-            } else {
+        }
+        break;
+    case LUA_TSTRING:
+        p->src = lua_tolstring(L, idx, &p->slen);
+        p->slen++;
+        break;
+    case LUA_TNUMBER:
+        // TODO: unimplemented
+        return -1;
+        break;
+    case LUA_TUSERDATA:
+        _mut_checkudata(L, idx, &srq, &srs);
+        p->slen = 0;
+        if (srq) {
+            if (srq->pr.cmd_type != CMD_TYPE_META) {
                 return -1;
             }
-            break;
-        default:
+            if (srq->pr.t.meta.flags & c->bit) {
+                const char *tok = NULL;
+                size_t tlen = 0;
+                p->slen = 1;
+                mcp_request_find_flag_token(srq, c->f, &tok, &tlen);
+
+                if (tlen > 0) {
+                    p->src = tok;
+                    p->slen += tlen;
+                }
+            }
+        } else if (srs) {
+            if (srs->resp.type != MCMC_RESP_META) {
+                // FIXME: error, can't copy flag from non-meta res
+                return -1;
+            }
+            mcmc_tokenize_res(res_buf(srs), srs->resp.reslen, &srs->tok);
+            if (mcmc_token_has_flag_bit(&srs->tok, c->bit) == MCMC_OK) {
+                // flag exists, so copy that in.
+                // realistically this func is only used if we're also copying a
+                // token, so we look for that too.
+                // could add an option to avoid checking for a token?
+                int len = 0;
+                p->slen = 1;
+                const char *tok = mcmc_token_get_flag(res_buf(srs), &srs->tok, c->f, &len);
+
+                if (len > 0) {
+                    p->src = tok;
+                    p->slen += len;
+                }
+            }
+        } else {
             return -1;
+        }
+        break;
+    default:
+        return -1;
     }
 
     return p->slen;
 }
 
-mut_step_r(flagcopy) {
+mut_step_r(flagcopy)
+{
     struct mcp_mut_flag *c = &s->c.flag;
     // slen of 1 means the flag existed in source.
     if (p->slen) {
         *(run->d_pos) = c->f;
         run->d_pos++;
         if (p->src) {
-            memcpy(run->d_pos, p->src, p->slen-1);
-            run->d_pos += p->slen-1;
+            memcpy(run->d_pos, p->src, p->slen - 1);
+            run->d_pos += p->slen - 1;
         }
         return true;
     }
@@ -882,11 +935,13 @@ mut_step_r(flagcopy) {
 // compile to bitflags and check when looping source flags
 // maybe: different command as copyallexcept so we don't have to branch as
 // much in this code.
-mut_step_c(flagcopyall) {
+mut_step_c(flagcopyall)
+{
     return 0;
 }
 
-mut_step_i(flagcopyall) {
+mut_step_i(flagcopyall)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
 
     if (lua_getfield(L, tidx, "idx") != LUA_TNIL) {
@@ -897,50 +952,52 @@ mut_step_i(flagcopyall) {
     return 0;
 }
 
-mut_step_n(flagcopyall) {
+mut_step_n(flagcopyall)
+{
     lua_State *L = run->L;
     unsigned idx = s->idx;
     mcp_request_t *srq = NULL;
     mcp_resp_t *srs = NULL;
 
     switch (lua_type(L, idx)) {
-        case LUA_TSTRING:
-            // FIXME: note that we're copying a pre-fabbed string?
-            p->src = lua_tolstring(L, idx, &p->slen);
-            break;
-        // TODO: allow a table of flags?
-        case LUA_TUSERDATA:
-            _mut_checkudata(L, idx, &srq, &srs);
-            if (srq) {
-                // TODO: doesn't support requests
-                return -1;
-            } else {
-                // TODO: srs->resp.rline srs->resp.rlen
-                // is this set from res = mcp.internal?
-                if (srs->resp.type == MCMC_RESP_META && srs->resp.rline) {
-                    /* TODO: mstart ends up indexing VA [len]
+    case LUA_TSTRING:
+        // FIXME: note that we're copying a pre-fabbed string?
+        p->src = lua_tolstring(L, idx, &p->slen);
+        break;
+    // TODO: allow a table of flags?
+    case LUA_TUSERDATA:
+        _mut_checkudata(L, idx, &srq, &srs);
+        if (srq) {
+            // TODO: doesn't support requests
+            return -1;
+        } else {
+            // TODO: srs->resp.rline srs->resp.rlen
+            // is this set from res = mcp.internal?
+            if (srs->resp.type == MCMC_RESP_META && srs->resp.rline) {
+                /* TODO: mstart ends up indexing VA [len]
                     mcmc_tokenizer_t *tok = &srs->tok;
                     mcmc_tokenize_res(res_buf(srs), srs->resp.reslen, &srs->tok);
                     p->src = res_buf(srs);
                     p->src += tok->tokens[tok->mstart];
                     p->slen = tok->tokens[tok->ntokens] - tok->tokens[tok->mstart];
                     */
-                    p->src = srs->resp.rline;
-                    p->slen = srs->resp.rlen;
-                } else {
-                    return -1;
-                }
+                p->src = srs->resp.rline;
+                p->slen = srs->resp.rlen;
+            } else {
+                return -1;
             }
-            break;
-        default:
-            // ints/etc unsupported
-            return -1;
+        }
+        break;
+    default:
+        // ints/etc unsupported
+        return -1;
     }
 
     return p->slen;
 }
 
-mut_step_r(flagcopyall) {
+mut_step_r(flagcopyall)
+{
     memcpy(run->d_pos, p->src, p->slen);
     run->d_pos += p->slen;
 
@@ -948,13 +1005,15 @@ mut_step_r(flagcopyall) {
 }
 
 // TODO: check that the value hasn't been set yet.
-mut_step_c(valcopy) {
+mut_step_c(valcopy)
+{
     _mut_check_idx(L, tidx);
 
     return 0;
 }
 
-mut_step_i(valcopy) {
+mut_step_i(valcopy)
+{
     struct mcp_mut_step *s = &mut->steps[sc];
 
     if (lua_getfield(L, tidx, "idx") != LUA_TNIL) {
@@ -965,7 +1024,8 @@ mut_step_i(valcopy) {
     return 0;
 }
 
-mut_step_n(valcopy) {
+mut_step_n(valcopy)
+{
     lua_State *L = run->L;
     unsigned int idx = s->idx;
     // extract the string + length we need to copy
@@ -973,28 +1033,28 @@ mut_step_n(valcopy) {
     mcp_resp_t *srs = NULL;
 
     switch (lua_type(L, idx)) {
-        case LUA_TSTRING:
-            run->vbuf = lua_tolstring(L, idx, &run->vlen);
-            break;
-        case LUA_TNUMBER:
-            // TODO: unimplemented
-            break;
-        case LUA_TUSERDATA:
-            _mut_checkudata(L, idx, &srq, &srs);
-            if (srq) {
-                if (srq->pr.vbuf) {
-                    run->vbuf = srq->pr.vbuf;
-                    run->vlen = srq->pr.vlen;
-                }
-            } else if (srs) {
-                // TODO: need to locally parse the result to get the actual val
-                // offsets until later refactoring takes place.
-            } else {
-                return -1;
+    case LUA_TSTRING:
+        run->vbuf = lua_tolstring(L, idx, &run->vlen);
+        break;
+    case LUA_TNUMBER:
+        // TODO: unimplemented
+        break;
+    case LUA_TUSERDATA:
+        _mut_checkudata(L, idx, &srq, &srs);
+        if (srq) {
+            if (srq->pr.vbuf) {
+                run->vbuf = srq->pr.vbuf;
+                run->vlen = srq->pr.vlen;
             }
-            break;
-        default:
+        } else if (srs) {
+            // TODO: need to locally parse the result to get the actual val
+            // offsets until later refactoring takes place.
+        } else {
             return -1;
+        }
+        break;
+    default:
+        return -1;
     }
 
     // count the number of digits in vlen to reserve space.
@@ -1011,8 +1071,9 @@ mut_step_n(valcopy) {
 
 // print the vlen into the buffer
 // we remove the \r\n from the protocol length
-mut_step_r(valcopy) {
-    run->d_pos = itoa_u64(run->vlen-2, run->d_pos);
+mut_step_r(valcopy)
+{
+    run->d_pos = itoa_u64(run->vlen - 2, run->d_pos);
     return true;
 }
 
@@ -1020,23 +1081,39 @@ mut_step_r(valcopy) {
 
 static const struct mcp_mut_entry mcp_mut_entries[] = {
     [mcp_mut_step_none] = {NULL, NULL, NULL, NULL, NULL, 0, 0},
-    [mcp_mut_step_cmdset] = {"cmdset", mcp_mutator_cmdset_c, mcp_mutator_cmdset_i, mcp_mutator_cmdset_n, mcp_mutator_cmdset_r, MUT_REQ, 0},
-    [mcp_mut_step_cmdcopy] = {"cmdcopy", mcp_mutator_cmdcopy_c, mcp_mutator_cmdcopy_i, mcp_mutator_cmdcopy_n, mcp_mutator_cmdcopy_r, MUT_REQ, 0},
-    [mcp_mut_step_keycopy] = {"keycopy", mcp_mutator_keycopy_c, mcp_mutator_keycopy_i, mcp_mutator_keycopy_n, mcp_mutator_keycopy_r, MUT_REQ, 0},
-    [mcp_mut_step_keyset] = {"keyset", mcp_mutator_keyset_c, mcp_mutator_keyset_i, mcp_mutator_keyset_n, mcp_mutator_keyset_r, MUT_REQ, 0},
-    [mcp_mut_step_resnull] = {"resnull", mcp_mutator_resnull_c, mcp_mutator_resnull_i, mcp_mutator_resnull_n, mcp_mutator_resnull_r, MUT_RES, 0},
-    [mcp_mut_step_rescodeset] = {"rescodeset", mcp_mutator_rescodeset_c, mcp_mutator_rescodeset_i, mcp_mutator_rescodeset_n, mcp_mutator_rescodeset_r, MUT_RES, 0},
-    [mcp_mut_step_rescodecopy] = {"rescodecopy", mcp_mutator_rescodecopy_c, mcp_mutator_rescodecopy_i, mcp_mutator_rescodecopy_n, mcp_mutator_rescodecopy_r, MUT_RES, 0},
-    [mcp_mut_step_reserr] = {"reserr", mcp_mutator_reserr_c, mcp_mutator_reserr_i, mcp_mutator_reserr_n, mcp_mutator_reserr_r, MUT_RES, 0},
-    [mcp_mut_step_flagset] = {"flagset", mcp_mutator_flagset_c, mcp_mutator_flagset_i, mcp_mutator_flagset_n, mcp_mutator_flagset_r, MUT_REQ|MUT_RES, 0},
-    [mcp_mut_step_flagcopy] = {"flagcopy", mcp_mutator_flagcopy_c, mcp_mutator_flagcopy_i, mcp_mutator_flagcopy_n, mcp_mutator_flagcopy_r, MUT_REQ|MUT_RES, 0},
-    [mcp_mut_step_flagcopyall] = {"flagcopyall", mcp_mutator_flagcopyall_c, mcp_mutator_flagcopyall_i, mcp_mutator_flagcopyall_n, mcp_mutator_flagcopyall_r, MUT_REQ|MUT_RES, 0},
-    [mcp_mut_step_valcopy] = {"valcopy", mcp_mutator_valcopy_c, mcp_mutator_valcopy_i, mcp_mutator_valcopy_n, mcp_mutator_valcopy_r, MUT_REQ|MUT_RES, 0},
+    [mcp_mut_step_cmdset] = {"cmdset", mcp_mutator_cmdset_c, mcp_mutator_cmdset_i,
+                             mcp_mutator_cmdset_n, mcp_mutator_cmdset_r, MUT_REQ, 0},
+    [mcp_mut_step_cmdcopy] = {"cmdcopy", mcp_mutator_cmdcopy_c, mcp_mutator_cmdcopy_i,
+                              mcp_mutator_cmdcopy_n, mcp_mutator_cmdcopy_r, MUT_REQ, 0},
+    [mcp_mut_step_keycopy] = {"keycopy", mcp_mutator_keycopy_c, mcp_mutator_keycopy_i,
+                              mcp_mutator_keycopy_n, mcp_mutator_keycopy_r, MUT_REQ, 0},
+    [mcp_mut_step_keyset] = {"keyset", mcp_mutator_keyset_c, mcp_mutator_keyset_i,
+                             mcp_mutator_keyset_n, mcp_mutator_keyset_r, MUT_REQ, 0},
+    [mcp_mut_step_resnull] = {"resnull", mcp_mutator_resnull_c, mcp_mutator_resnull_i,
+                              mcp_mutator_resnull_n, mcp_mutator_resnull_r, MUT_RES, 0},
+    [mcp_mut_step_rescodeset] = {"rescodeset", mcp_mutator_rescodeset_c, mcp_mutator_rescodeset_i,
+                                 mcp_mutator_rescodeset_n, mcp_mutator_rescodeset_r, MUT_RES, 0},
+    [mcp_mut_step_rescodecopy] = {"rescodecopy", mcp_mutator_rescodecopy_c,
+                                  mcp_mutator_rescodecopy_i, mcp_mutator_rescodecopy_n,
+                                  mcp_mutator_rescodecopy_r, MUT_RES, 0},
+    [mcp_mut_step_reserr] = {"reserr", mcp_mutator_reserr_c, mcp_mutator_reserr_i,
+                             mcp_mutator_reserr_n, mcp_mutator_reserr_r, MUT_RES, 0},
+    [mcp_mut_step_flagset] = {"flagset", mcp_mutator_flagset_c, mcp_mutator_flagset_i,
+                              mcp_mutator_flagset_n, mcp_mutator_flagset_r, MUT_REQ | MUT_RES, 0},
+    [mcp_mut_step_flagcopy] = {"flagcopy", mcp_mutator_flagcopy_c, mcp_mutator_flagcopy_i,
+                               mcp_mutator_flagcopy_n, mcp_mutator_flagcopy_r, MUT_REQ | MUT_RES,
+                               0},
+    [mcp_mut_step_flagcopyall] = {"flagcopyall", mcp_mutator_flagcopyall_c,
+                                  mcp_mutator_flagcopyall_i, mcp_mutator_flagcopyall_n,
+                                  mcp_mutator_flagcopyall_r, MUT_REQ | MUT_RES, 0},
+    [mcp_mut_step_valcopy] = {"valcopy", mcp_mutator_valcopy_c, mcp_mutator_valcopy_i,
+                              mcp_mutator_valcopy_n, mcp_mutator_valcopy_r, MUT_REQ | MUT_RES, 0},
     [mcp_mut_step_final] = {NULL, NULL, NULL, NULL, NULL, 0, 0},
 };
 
 // call with type string on top
-static enum mcp_mut_steptype mcp_mutator_steptype(lua_State *L) {
+static enum mcp_mut_steptype mcp_mutator_steptype(lua_State *L)
+{
     const char *type = luaL_checkstring(L, -1);
     for (int x = 0; x < mcp_mut_step_final; x++) {
         const struct mcp_mut_entry *e = &mcp_mut_entries[x];
@@ -1047,7 +1124,8 @@ static enum mcp_mut_steptype mcp_mutator_steptype(lua_State *L) {
     return mcp_mut_step_none;
 }
 
-static int mcp_mutator_new(lua_State *L, enum mcp_mut_type type) {
+static int mcp_mutator_new(lua_State *L, enum mcp_mut_type type)
+{
     int argc = lua_gettop(L);
     size_t size = 0;
     int scount = 0;
@@ -1119,7 +1197,8 @@ static int mcp_mutator_new(lua_State *L, enum mcp_mut_type type) {
     return 1;
 }
 
-static inline int _mcp_mut_run_total(struct mcp_mut_run *run, struct mcp_mut_part *parts) {
+static inline int _mcp_mut_run_total(struct mcp_mut_run *run, struct mcp_mut_part *parts)
+{
     int total = 0;
     struct mcp_mutator *mut = run->mut;
     for (int x = 0; x < mut->scount; x++) {
@@ -1140,7 +1219,8 @@ static inline int _mcp_mut_run_total(struct mcp_mut_run *run, struct mcp_mut_par
     return total;
 }
 
-static inline int _mcp_mut_run_assemble(struct mcp_mut_run *run, struct mcp_mut_part *parts) {
+static inline int _mcp_mut_run_assemble(struct mcp_mut_run *run, struct mcp_mut_part *parts)
+{
     struct mcp_mutator *mut = run->mut;
     // assemble final req/res
     for (int x = 0; x < mut->scount; x++) {
@@ -1157,14 +1237,15 @@ static inline int _mcp_mut_run_assemble(struct mcp_mut_run *run, struct mcp_mut_
     // TODO: any cases where we need to check if the final char is a space or
     // not?
     // add the \r\n after all steps
-    *(run->d_pos-1) = '\r';
+    *(run->d_pos - 1) = '\r';
     *(run->d_pos) = '\n';
     run->d_pos++;
 
     return 0;
 }
 
-static int mcp_mut_run(struct mcp_mut_run *run) {
+static int mcp_mut_run(struct mcp_mut_run *run)
+{
     struct mcp_mutator *mut = run->mut;
     LIBEVENT_THREAD *t = PROXY_GET_THR(run->L);
     int ret = 0;
@@ -1264,16 +1345,19 @@ static int mcp_mut_run(struct mcp_mut_run *run) {
 
 // PUBLIC INTERFACE
 
-int mcplib_req_mutator_new(lua_State *L) {
+int mcplib_req_mutator_new(lua_State *L)
+{
     return mcp_mutator_new(L, MUT_REQ);
 }
 
-int mcplib_res_mutator_new(lua_State *L) {
+int mcplib_res_mutator_new(lua_State *L)
+{
     return mcp_mutator_new(L, MUT_RES);
 }
 
 // walk each step and free references/memory/etc
-int mcplib_mutator_gc(lua_State *L) {
+int mcplib_mutator_gc(lua_State *L)
+{
     struct mcp_mutator *mut = lua_touserdata(L, 1);
 
     if (mut->arena) {
@@ -1305,7 +1389,8 @@ int mcplib_mutator_gc(lua_State *L) {
     return 0;
 }
 
-int mcplib_mutator_call(lua_State *L) {
+int mcplib_mutator_call(lua_State *L)
+{
     // since we're here from a __call, assume the type is correct.
     struct mcp_mutator *mut = lua_touserdata(L, 1);
     luaL_checktype(L, 2, LUA_TUSERDATA);
@@ -1313,12 +1398,10 @@ int mcplib_mutator_call(lua_State *L) {
         proxy_lua_error(L, "mutator ran out of stack space for results");
     }
 
-    lua_getmetatable(L, 2); // put dest obj arg metatable on stack
+    lua_getmetatable(L, 2);             // put dest obj arg metatable on stack
     lua_getiuservalue(L, 1, mut->type); // put stashed metatable on stack
-    luaL_argcheck(L, lua_rawequal(L, -1, -2), 2,
-            "invalid argument to mutator object");
+    luaL_argcheck(L, lua_rawequal(L, -1, -2), 2, "invalid argument to mutator object");
     lua_pop(L, 2); // toss both metatables
-
 
     // we're valid now.
     void *arg = lua_touserdata(L, 2);
